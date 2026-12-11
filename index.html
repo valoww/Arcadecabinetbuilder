@@ -1148,3 +1148,786 @@ function build3D() {
     tex.repeat.set(1 / g.D, 1 / g.H);
     tex.offset.set(0, 0);
     capMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 });
+      }
+  const rf = new THREE.Mesh(flankGeo, [capMat, cm]);
+  rf.rotation.y = Math.PI / 2;
+  rf.position.x = g.Wi / 2;
+  rf.castShadow = rf.receiveShadow = true;
+  const lf = new THREE.Mesh(flankGeo, [capMat, cm]);
+  lf.rotation.y = Math.PI / 2;
+  lf.position.x = -g.Wi / 2 - g.T;
+  lf.castShadow = lf.receiveShadow = true;
+  cab.add(rf, lf);
+
+  /* panneaux structurels */
+  const bottom = board(g.Wi, g.T, g.D, cm); bottom.position.set(0, g.T / 2, -g.D / 2);
+  const s8 = g.profile[g.RI.topRear], s9 = g.profile[g.RI.backTopRear];
+  const top = board(g.Wi, g.T, g.topD, cm); top.position.set(0, s8[1] - g.T / 2, -(g.mrqZ1 + g.topD / 2));
+  const slope = board(g.Wi, Math.max(12, g.slopeLen - g.T), g.T, cm);
+  slope.rotation.x = Math.atan2(s9[1] - s8[1], s9[0] - s8[0]) - Math.PI / 2;
+  const slz = [0, -Math.sin(slope.rotation.x), Math.cos(slope.rotation.x)];
+  slope.position.set(0, (s8[1] + s9[1]) / 2 - g.T / 2 * slz[1], -((s8[0] + s9[0]) / 2) - g.T / 2 * slz[2]);
+  const back = board(g.Wi, g.backH, g.T, cm); back.position.set(0, g.backH / 2, -g.D + g.T / 2);
+  const front = board(g.Wi, g.cpFrontY, g.T, cm); front.position.set(0, g.cpFrontY / 2, -g.T / 2);
+  const shelf = board(g.Wi, g.T, g.shelfD, cm);
+  shelf.position.set(0, g.bezY0 - g.T * Math.cos(Math.atan2(g.bezY1 - g.bezY0, g.bezZ1 - g.bezZ0)) - 0.5 - g.T / 2,
+    -(g.D - g.T) + g.shelfD / 2);
+  cab.add(bottom, top, slope, back, front, shelf);
+
+  /* monnayeur */
+  if (S.coinDoor && g.frontTopY > 430) {
+    const door = board(330, 300, 10, new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.6, roughness: 0.4 }));
+    door.position.set(0, 230, 5.2);
+    const slot = board(90, 8, 12, new THREE.MeshStandardMaterial({ color: 0x05070d, metalness: 0.8, roughness: 0.3 }));
+    slot.position.set(0, 410, 11);
+    cab.add(door, slot);
+  }
+
+  /* T-molding (suit le profil des flancs) */
+  const tmMat = new THREE.MeshStandardMaterial({ color: S.tmolding, roughness: 0.4 });
+  for (let i = 0; i < g.profile.length - 1; i++) {
+    const a = g.profile[i], b = g.profile[i + 1];
+    const ey = b[1] - a[1], ez = -(b[0] - a[0]);
+    const L = Math.hypot(ey, ez);
+    if (L < 30) continue;
+    const my = (a[1] + b[1]) / 2, mz = -(a[0] + b[0]) / 2;
+    for (const sx of [g.Wi / 2 + g.T / 2, -g.Wi / 2 - g.T / 2]) {
+      const tm = new THREE.Mesh(new THREE.BoxGeometry(g.T + 4, L, 6), tmMat);
+      tm.rotation.x = Math.atan2(ez, ey);
+      tm.position.set(sx, my, mz);
+      tm.castShadow = true;
+      cab.add(tm);
+    }
+  }
+
+  /* panneau de contrôle */
+  const pg = new THREE.Group();
+  pg.rotation.x = Math.atan2(g.panelY - g.cpFrontY, g.cpRearZ - g.cpFrontZ) - Math.PI / 2;
+  pg.position.set(0, (g.cpFrontY + g.panelY) / 2, -(g.cpFrontZ + g.cpRearZ) / 2);
+  const pBoard = board(g.Wi, g.cpLen, g.T, dark);
+  pBoard.position.z = -g.T / 2;
+  pg.add(pBoard);
+  if (S.art.panel.mode !== 'none') {
+    const pt = artTexture(S.art.panel, g.Wi, g.cpLen);
+    const pArt = new THREE.Mesh(new THREE.PlaneGeometry(g.Wi, g.cpLen),
+      new THREE.MeshStandardMaterial({ map: pt, roughness: 0.6 }));
+    pArt.position.z = 0.6;
+    pg.add(pArt);
+  }
+  const { holes } = panelHoles(S, g);
+  holes.forEach(h => {
+    const px = h.x, py = h.d - g.cpLen / 2;
+    if (h.joy) {
+      const pi = +S.players === 2 && px > 0 ? 2 : 1;
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(44, 44, 3, 28).rotateX(Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.5 }));
+      plate.position.set(px, py, 1.5);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 55, 12).rotateX(Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x1c1f26, roughness: 0.4 }));
+      shaft.position.set(px, py, 30);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(17, 24, 18),
+        new THREE.MeshStandardMaterial({ color: h.col || (pi === 1 ? S.joy1 : S.joy2), roughness: 0.25 }));
+      ball.position.set(px, py, 64);
+      ball.castShadow = true;
+      pg.add(plate, shaft, ball);
+    } else {
+      const pi = +S.players === 2 && px > 0 ? 2 : 1;
+      const col = h.col || (h.label ? (h.label === '1P' ? S.btn1 : h.label === '2P' ? S.btn2 : '#eab308') : (pi === 1 ? S.btn1 : S.btn2));
+      const mat = new THREE.MeshStandardMaterial({
+        color: col, roughness: 0.3,
+        emissive: col, emissiveIntensity: S.led ? 0.35 : 0.02
+      });
+      if (S.led) R3.led.push(mat);
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(h.dia / 2, h.dia / 2, 6, 24).rotateX(Math.PI / 2), mat);
+      btn.position.set(px, py, 3);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(h.dia / 2 - 4, h.dia / 2 - 4, 3, 24).rotateX(Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.25 }));
+      cap.position.set(px, py, 6);
+      btn.castShadow = true;
+      pg.add(btn, cap);
+    }
+  });
+  cab.add(pg);
+
+  /* bezel + écran */
+  const sg = new THREE.Group();
+  const bezA = Math.atan2(g.bezY1 - g.bezY0, g.bezZ1 - g.bezZ0);
+  sg.rotation.x = bezA - Math.PI / 2;
+  sg.position.set(0, (g.bezY0 + g.bezY1) / 2, -(g.bezZ0 + g.bezZ1) / 2);
+  const cutLen = g.cutH / Math.sin(bezA);
+  const bezBoard = board(g.Wi, g.bezLen, g.T, dark);
+  bezBoard.position.z = -g.T / 2;
+  sg.add(bezBoard);
+  const bzShape = new THREE.Shape();
+  bzShape.moveTo(-g.Wi / 2, -g.bezLen / 2);
+  bzShape.lineTo(g.Wi / 2, -g.bezLen / 2);
+  bzShape.lineTo(g.Wi / 2, g.bezLen / 2);
+  bzShape.lineTo(-g.Wi / 2, g.bezLen / 2);
+  const hole = new THREE.Path();
+  hole.moveTo(-g.cutW / 2, -cutLen / 2);
+  hole.lineTo(-g.cutW / 2, cutLen / 2);
+  hole.lineTo(g.cutW / 2, cutLen / 2);
+  hole.lineTo(g.cutW / 2, -cutLen / 2);
+  bzShape.holes.push(hole);
+  let bzMat;
+  if (S.art.bezel.mode !== 'none') {
+    const bt = artTexture(S.art.bezel, g.Wi, g.bezLen);
+    bt.wrapS = bt.wrapT = THREE.ClampToEdgeWrapping;
+    bt.repeat.set(1 / g.Wi, 1 / g.bezLen);
+    bt.offset.set(0.5, 0.5);
+    bzMat = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.65, side: THREE.DoubleSide });
+  } else {
+    bzMat = new THREE.MeshStandardMaterial({ color: 0x0b0e13, roughness: 0.8, side: THREE.DoubleSide });
+  }
+  const frame = new THREE.Mesh(new THREE.ShapeGeometry(bzShape), bzMat);
+  frame.position.z = 1.5;
+  sg.add(frame);
+  const scrMat = new THREE.MeshStandardMaterial({
+    map: screenTexture(g), roughness: 0.35,
+    emissive: 0xffffff, emissiveMap: screenTexture(g), emissiveIntensity: 0.85
+  });
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(g.cutW, cutLen), scrMat);
+  scr.position.z = 0.5;
+  sg.add(scr);
+  const mon = board(g.cutW + 60, cutLen + 60, 45, new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 }));
+  mon.position.z = -g.T - 24;
+  sg.add(mon);
+  const scrLight = new THREE.PointLight(0x9ecbff, 0.7, 1200);
+  scrLight.position.set(0, 0, 220);
+  sg.add(scrLight);
+  R3.scrLight = scrLight;
+  R3.screenMat = scrMat;
+  cab.add(sg);
+
+  /* marquee rétroéclairé */
+  const mg = new THREE.Group();
+  mg.rotation.x = Math.atan2(g.H - g.marqY0, g.mrqZ1 - g.mrqZ0) - Math.PI / 2;
+  mg.position.set(0, (g.marqY0 + g.H) / 2, -(g.mrqZ0 + g.mrqZ1) / 2);
+  const mBoard = board(g.Wi, g.marqLen, g.T, cm);
+  mBoard.position.z = -g.T / 2;
+  mg.add(mBoard);
+  const mt = artTexture(S.art.marquee.mode === 'none' ? { ...S.art.marquee, mode: 'text' } : S.art.marquee, g.Wi, g.marqLen);
+  const mqMat = new THREE.MeshStandardMaterial({
+    map: mt, roughness: 0.5,
+    emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.3
+  });
+  const mq = new THREE.Mesh(new THREE.PlaneGeometry(g.Wi, g.marqLen), mqMat);
+  mq.position.z = 1;
+  mg.add(mq);
+  const mqLight = new THREE.PointLight(0xffd9a0, 1.1, 1400);
+  mqLight.position.set(0, -60, 120);
+  mg.add(mqLight);
+  R3.mqLight = mqLight;
+  R3.marqueeMat = mqMat;
+  cab.add(mg);
+
+  /* remplissages entre pièces (fermeture du profil) */
+  const chordBoard = (p, q, mat) => {
+    const dz = q[0] - p[0], dy = q[1] - p[1];
+    const L = Math.hypot(dz, dy);
+    if (L < 8) return null;
+    const gr = new THREE.Group();
+    gr.rotation.x = Math.atan2(dy, dz) - Math.PI / 2;
+    gr.position.set(0, (p[1] + q[1]) / 2, -(p[0] + q[0]) / 2);
+    const b = board(g.Wi, L, g.T, mat);
+    b.position.z = -g.T / 2;
+    gr.add(b);
+    return gr;
+  };
+  const f1 = chordBoard(g.profile[g.RI.panelRear], g.profile[g.RI.bezBot], dark);
+  const f2 = chordBoard(g.profile[g.RI.bezTop], g.profile[g.RI.marqBot], dark);
+  if (f1) cab.add(f1);
+  if (f2) cab.add(f2);
+
+  /* cotes 3D */
+  const dims = new THREE.Group();
+  const wx = g.Wi / 2 + g.T;
+  dims.add(dim3(new THREE.Vector3(-wx - 100, 0, -g.D), new THREE.Vector3(-wx - 100, g.H, -g.D), Math.round(g.H) + ' mm', new THREE.Vector3(-70, 0, 0)));
+  dims.add(dim3(new THREE.Vector3(-wx, 0, 150), new THREE.Vector3(wx, 0, 150), Math.round(g.ovW) + ' mm', new THREE.Vector3(0, 55, 0)));
+  dims.add(dim3(new THREE.Vector3(wx + 100, 0, 0), new THREE.Vector3(wx + 100, 0, -g.D), Math.round(g.D) + ' mm', new THREE.Vector3(70, 0, 0)));
+  dims.visible = S.showDims;
+  cab.add(dims);
+  R3.dims = dims;
+
+  applyMood();
+  applyWire();
+}
+
+function applyMood() {
+  const n = S.night;
+  scene.background.set(n ? 0x05070d : 0xb7c1cf);
+  hemi.intensity = n ? 0.16 : 0.95;
+  hemi.color.set(n ? 0x33415e : 0xdfe8f5);
+  sun.intensity = n ? 0.2 : 1.5;
+  fill.intensity = n ? 0.1 : 0.5;
+  ground.material.color.set(n ? 0x0b1018 : 0x9aa7b6);
+  if (R3.marqueeMat) R3.marqueeMat.emissiveIntensity = n ? 1.25 : 0.3;
+  if (R3.screenMat) R3.screenMat.emissiveIntensity = n ? 1.1 : 0.85;
+  R3.led.forEach(m => { m.emissiveIntensity = n && S.led ? 1.0 : (S.led ? 0.35 : 0.02); });
+  if (R3.mqLight) R3.mqLight.visible = n;
+  if (R3.scrLight) R3.scrLight.visible = n;
+  S_('btnNight3d').textContent = n ? '☀️ Jour' : '🌙 Nuit';
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+/* ---------- plan de découpe (canvas) ---------- */
+function drawMarks(ctx, marks, s) {
+  for (const k of marks) {
+    if (!S.showHoles && (k.l === 'hole' || k.l === 'mark')) continue;
+    const L = LAYERS[k.l];
+    ctx.strokeStyle = L.c;
+    ctx.fillStyle = L.c;
+    ctx.lineWidth = Math.max(L.w, 1.1 / s);
+    ctx.setLineDash(k.l === 'mark' ? [5, 4] : []);
+    if (k.t === 'poly') {
+      ctx.beginPath();
+      k.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+      if (k.close) ctx.closePath();
+      ctx.stroke();
+    } else if (k.t === 'line') {
+      ctx.beginPath(); ctx.moveTo(k.x1, k.y1); ctx.lineTo(k.x2, k.y2); ctx.stroke();
+    } else if (k.t === 'circle') {
+      ctx.beginPath(); ctx.arc(k.cx, k.cy, k.r, 0, Math.PI * 2); ctx.stroke();
+    } else if (k.t === 'text') {
+      ctx.font = (k.weight ? k.weight + ' ' : '') + k.size + 'px Inter, Arial, sans-serif';
+      ctx.textAlign = k.anchor || 'start';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(k.s, k.x, k.y);
+    }
+  }
+  ctx.setLineDash([]);
+}
+let pz = 'fit';
+function planScale() {
+  if (pz !== 'fit') return pz;
+  const st = S_('planWrap');
+  return clamp((st.clientWidth - 70) / PLAN.w, 0.08, 0.8);
+}
+function capScale(s) { return Math.min(s, 16000 / Math.max(PLAN.h, 1), 16000 / Math.max(PLAN.w, 1)); }
+function drawPlan() {
+  if (!PLAN) return;
+  const s = capScale(planScale());
+  const cv = S_('planCv');
+  cv.width = Math.round(PLAN.w * s);
+  cv.height = Math.round(PLAN.h * s);
+  cv.style.width = cv.width + 'px';
+  cv.style.height = cv.height + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, PLAN.w, PLAN.h);
+  ctx.lineCap = 'round';
+  drawMarks(ctx, PLAN.marks, s);
+  const pct = Math.round(s / 3.7795 * 100);
+  S_('pxInfo').textContent = 'Feuille : ' + PLAN.w + ' × ' + PLAN.h + ' mm — ' + cv.width + ' × ' + cv.height + ' px — zoom ' + pct + ' %';
+  S_('zoomVal').textContent = pct + ' %';
+  S_('zoomRange').value = clamp(pct, 10, 300);
+}
+function setPlanZoom(pct) { pz = clamp(pct, 10, 300) / 100 * 3.7795; drawPlan(); }
+S_('zoomRange').addEventListener('input', e => setPlanZoom(+e.target.value));
+S_('zoomIn').onclick = () => setPlanZoom(Math.round(planScale() / 3.7795 * 100) + 10);
+S_('zoomOut').onclick = () => setPlanZoom(Math.round(planScale() / 3.7795 * 100) - 10);
+S_('zoomFit').onclick = () => { pz = 'fit'; drawPlan(); };
+S_('planWrap').addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  setPlanZoom(Math.round(planScale() / 3.7795 * 100) * (e.deltaY < 0 ? 1.12 : 0.9));
+}, { passive: false });
+
+function updateRecap() {
+  const parts = partsList(S, GEO);
+  S_('recapBody').innerHTML = parts.map(p =>
+    '<tr><td>' + p.name + '</td><td>×' + p.qty + '</td><td>' + p.w + '</td><td>' + p.h + '</td></tr>').join('');
+  const area = parts.reduce((a, p) => a + p.w * p.h * p.qty, 0) / 1e6;
+  S_('recapArea').textContent = 'Aire totale de panneaux ≈ ' + area.toFixed(2) + ' m² (MDF ' + S.T + ' mm)';
+}
+
+/* ---------- éditeur de profil (dessin) ---------- */
+const DM = { pts: [], drag: -1, hover: -1, s: 1, ox: 0, oy: 0 };
+const DM_ROLE_TXT = { start: 'origine', frontTop: 'haut façade', cpFront: 'haut panel (avant)',
+  panelRear: 'panel (arrière)', bezBot: 'bezel (bas)', bezTop: 'bezel (haut)',
+  marqBot: 'fronton (bas)', marqTop: 'fronton (haut)', topRear: 'toit (arrière)',
+  backTopRear: 'pente (haut arrière)', backBot: 'dos (bas)' };
+function dmOpen() {
+  if (!GEO) { toast('Attends le chargement de la 3D', true); return; }
+  S_('drawModal').classList.add('on');
+  dmLoad();
+}
+function dmLoad() {
+  let src;
+  if (S.model === 'custom' && S.customProfile) src = S.customProfile.pts;
+  else src = GEO.profile.map((p, i) => ({ z: p[0], y: p[1], role: GEO_ROLES[i] || '' }));
+  DM.pts = JSON.parse(JSON.stringify(src));
+  dmFit(); dmDraw();
+}
+function dmBlank() {
+  const H = 1600, D = 700;
+  const f = t => Math.round(t);
+  DM.pts = [
+    { z: 0, y: 0, role: 'start' },
+    { z: 0, y: f(H * 0.5), role: 'frontTop' },
+    { z: 0, y: f(H * 0.55), role: 'cpFront' },
+    { z: f(D * 0.6), y: f(H * 0.55), role: 'panelRear' },
+    { z: f(D * 0.66), y: f(H * 0.58), role: 'bezBot' },
+    { z: f(D * 0.78), y: f(H * 0.84), role: 'bezTop' },
+    { z: f(D * 0.8), y: f(H * 0.86), role: 'marqBot' },
+    { z: f(D * 0.86), y: H, role: 'marqTop' },
+    { z: f(D * 0.94), y: H, role: 'topRear' },
+    { z: D, y: f(H * 0.92), role: 'backTopRear' },
+    { z: D, y: 0, role: 'backBot' }
+  ];
+  dmFit(); dmDraw();
+}
+function dmFit() {
+  const cv = S_('dmCanvas');
+  const w = Math.max(600, cv.parentElement.clientWidth - 36);
+  cv.width = w; cv.height = 520;
+  cv.style.width = w + 'px'; cv.style.height = '520px';
+  let zMin = 0, zMax = 100, yMin = 0, yMax = 100;
+  if (DM.pts.length) {
+    zMin = Math.min(...DM.pts.map(p => p.z)); zMax = Math.max(...DM.pts.map(p => p.z));
+    yMin = Math.min(...DM.pts.map(p => p.y)); yMax = Math.max(...DM.pts.map(p => p.y));
+    if (zMax - zMin < 50) zMax = zMin + 50;
+    if (yMax - yMin < 50) yMax = yMin + 50;
+  }
+  const pad = 70;
+  DM.s = Math.min((w - 2 * pad) / (zMax - zMin), (520 - 2 * pad) / (yMax - yMin));
+  DM.ox = pad - zMin * DM.s + ((w - 2 * pad) - (zMax - zMin) * DM.s) / 2;
+  DM.oy = 520 - pad + yMin * DM.s - ((520 - 2 * pad) - (yMax - yMin) * DM.s) / 2;
+}
+const dmX = z => DM.ox + z * DM.s;
+const dmY = y => DM.oy - y * DM.s;
+const dmZ = px => (px - DM.ox) / DM.s;
+const dmHm = py => (DM.oy - py) / DM.s;
+function dmDraw() {
+  const cv = S_('dmCanvas'), ctx = cv.getContext('2d');
+  ctx.fillStyle = '#0b0f17'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const step = 50;
+  ctx.strokeStyle = '#1c2536'; ctx.lineWidth = 1;
+  for (let z = Math.floor(dmZ(0) / step) * step; z <= dmZ(cv.width); z += step) {
+    ctx.beginPath(); ctx.moveTo(dmX(z), 0); ctx.lineTo(dmX(z), cv.height); ctx.stroke();
+  }
+  for (let y = Math.floor(dmHm(cv.height) / step) * step; y <= dmHm(0); y += step) {
+    ctx.beginPath(); ctx.moveTo(0, dmY(y)); ctx.lineTo(cv.width, dmY(y)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(dmX(0), dmY(0)); ctx.lineTo(cv.width - 10, dmY(0));
+  ctx.moveTo(dmX(0), dmY(0)); ctx.lineTo(dmX(0), 10); ctx.stroke();
+  ctx.fillStyle = '#64748b'; ctx.font = '11px Inter, Arial, sans-serif';
+  ctx.fillText('z (profondeur, mm)', cv.width - 130, dmY(0) - 8);
+  ctx.fillText('y (hauteur, mm)', dmX(0) + 8, 16);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(56,189,248,0.08)';
+  ctx.beginPath();
+  DM.pts.forEach((p, i) => i ? ctx.lineTo(dmX(p.z), dmY(p.y)) : ctx.moveTo(dmX(p.z), dmY(p.y)));
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  DM.pts.forEach((p, i) => {
+    const anch = !!p.role;
+    ctx.beginPath(); ctx.arc(dmX(p.z), dmY(p.y), anch ? 7 : 5, 0, Math.PI * 2);
+    ctx.fillStyle = i === DM.drag ? '#fbbf24' : i === DM.hover ? '#f59e0b' : anch ? '#f97316' : '#e2e8f0';
+    ctx.fill();
+    ctx.strokeStyle = '#0b0f17'; ctx.lineWidth = 2; ctx.stroke();
+  });
+  ctx.font = '11px Inter, Arial, sans-serif'; ctx.fillStyle = '#fdba74'; ctx.textAlign = 'left';
+  DM.pts.forEach(p => { if (p.role && DM_ROLE_TXT[p.role]) ctx.fillText(DM_ROLE_TXT[p.role], dmX(p.z) + 10, dmY(p.y) - 8); });
+  S_('dmInfo').textContent = DM.pts.length + ' points — ce contour devient tes 2 flancs et pilote toute la borne (3D + plans)';
+}
+function dmPt(ev) {
+  const cv = S_('dmCanvas'), r = cv.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * (cv.width / r.width), y: (ev.clientY - r.top) * (cv.height / r.height) };
+}
+function dmNear(px, py) {
+  let best = -1, bd = 14 * 14;
+  DM.pts.forEach((p, i) => {
+    const d = (dmX(p.z) - px) * (dmX(p.z) - px) + (dmY(p.y) - py) * (dmY(p.y) - py);
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
+const dmSnap = v => Math.round(v / 5) * 5;
+function bindDraw() {
+  const cv = S_('dmCanvas');
+  cv.addEventListener('mousedown', ev => {
+    const q = dmPt(ev);
+    const i = dmNear(q.x, q.y);
+    if (i < 0) return;
+    if (ev.altKey) {
+      if (DM.pts[i].role) { toast('Point structurant : il ne peut pas être supprimé'); return; }
+      if (DM.pts.length <= 5) { toast('Minimum 5 points', true); return; }
+      DM.pts.splice(i, 1); dmDraw(); return;
+    }
+    DM.drag = i; dmDraw();
+  });
+  cv.addEventListener('mousemove', ev => {
+    const q = dmPt(ev);
+    if (DM.drag >= 0) {
+      const p = DM.pts[DM.drag];
+      if (p.role === 'start') { p.z = 0; p.y = Math.max(0, dmSnap(dmHm(q.y))); }
+      else if (p.role === 'backBot') { p.z = Math.max(0, dmSnap(dmZ(q.x))); p.y = 0; }
+      else if (p.role === 'frontTop' || p.role === 'cpFront') { p.z = 0; p.y = Math.max(0, dmSnap(dmHm(q.y))); }
+      else { p.z = Math.max(0, dmSnap(dmZ(q.x))); p.y = Math.max(0, dmSnap(dmHm(q.y))); }
+      dmDraw();
+      S_('dmCoord').textContent = 'point ' + (DM.drag + 1) + ' : z ' + p.z + ' mm · y ' + p.y + ' mm';
+      return;
+    }
+    const h = dmNear(q.x, q.y);
+    if (h !== DM.hover) { DM.hover = h; dmDraw(); }
+    if (h >= 0) {
+      const p = DM.pts[h];
+      S_('dmCoord').textContent = (p.role ? DM_ROLE_TXT[p.role] : 'point ' + (h + 1)) + ' : z ' + p.z + ' mm · y ' + p.y + ' mm' + (p.role ? '' : ' — Alt+clic = supprimer');
+    } else S_('dmCoord').textContent = '';
+  });
+  window.addEventListener('mouseup', () => { if (DM.drag >= 0) { DM.drag = -1; dmDraw(); } });
+  cv.addEventListener('dblclick', ev => {
+    const q = dmPt(ev);
+    let seg = -1, bd = 11 * 11;
+    for (let i = 0; i < DM.pts.length; i++) {
+      const a = DM.pts[i], b = DM.pts[(i + 1) % DM.pts.length];
+      const ax = dmX(a.z), ay = dmY(a.y), bx = dmX(b.z), by = dmY(b.y);
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      if (!L2) continue;
+      let t = ((q.x - ax) * dx + (q.y - ay) * dy) / L2;
+      t = Math.max(0.02, Math.min(0.98, t));
+      const d = (ax + t * dx - q.x) * (ax + t * dx - q.x) + (ay + t * dy - q.y) * (ay + t * dy - q.y);
+      if (d < bd) { bd = d; seg = i; }
+    }
+    if (seg >= 0) {
+      const a = DM.pts[seg], b = DM.pts[(seg + 1) % DM.pts.length];
+      DM.pts.splice(seg + 1, 0, { z: dmSnap((a.z + b.z) / 2), y: dmSnap((a.y + b.y) / 2), role: '' });
+      DM.drag = seg + 1;
+      dmDraw();
+    }
+  });
+  S_('dmClose').onclick = S_('dmCancel').onclick = () => S_('drawModal').classList.remove('on');
+  S_('dmReset').onclick = () => dmLoad();
+  S_('dmBlank').onclick = () => dmBlank();
+  S_('dmApply').onclick = () => {
+    if (DM.pts.length < 5) { toast('Trop peu de points', true); return; }
+    S.customProfile = { pts: JSON.parse(JSON.stringify(DM.pts)) };
+    S.model = 'custom';
+    S_('selModel').value = 'custom';
+    S_('drawModal').classList.remove('on');
+    syncUI(); refresh(); snapshot();
+    toast('Profil perso appliqué — flanc, 3D et plans régénérés');
+  };
+}
+bindDraw();
+
+/* ---------- modes & overlay 3D ---------- */
+function setMode(m) {
+  mode = m;
+  S_('mode3d').classList.toggle('on', m === '3d');
+  S_('modePlan').classList.toggle('on', m === 'plan');
+  S_('view3d').classList.toggle('on', m === '3d');
+  S_('planWrap').classList.toggle('on', m === 'plan');
+  if (m === 'plan') drawPlan(); else resize3D();
+}
+S_('mode3d').onclick = () => setMode('3d');
+S_('modePlan').onclick = () => setMode('plan');
+S_('btnNight3d').onclick = () => { S.night = !S.night; S_('chkNight').checked = S.night; applyMood(); snapshot(); };
+S_('btnDims3d').onclick = () => { S.showDims = !S.showDims; S_('chkDims').checked = S.showDims; if (R3.dims) R3.dims.visible = S.showDims; snapshot(); };
+S_('btnWire').onclick = () => { S.wire = !S.wire; applyWire(); snapshot(); };
+S_('btnGrid').onclick = () => { S.grid = !S.grid; grid3d.visible = S.grid; S_('btnGrid').style.opacity = S.grid ? '1' : '0.6'; snapshot(); };
+
+/* ---------- rafraîchissement global ---------- */
+let rafPend = false, camInit = false;
+function refresh() {
+  if (rafPend) return;
+  rafPend = true;
+  requestAnimationFrame(() => {
+    rafPend = false;
+    GEO = computeGeo(S);
+    S_('scrInfo').textContent = 'Écran réel ≈ ' + Math.round(GEO.sc.w) + ' × ' + Math.round(GEO.sc.h) +
+      ' mm — découpe effective ' + Math.round(GEO.cutW) + ' × ' + Math.round(GEO.cutH) + ' mm (ajustée au caisson)';
+    PLAN = buildPlanMarks(S, GEO);
+    build3D();
+    drawPlan();
+    updateRecap();
+    if (!camInit) { camInit = true; resetCamera(); }
+  });
+}
+
+/* ---------- exports & sauvegarde ---------- */
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function dataURLtoBlob(dataurl) {
+  const [meta, b64] = dataurl.split(',');
+  const mime = meta.match(/:(.*?);/)[1];
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+function renderPlanCanvas(scaleF) {
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(PLAN.w * scaleF);
+  cv.height = Math.round(PLAN.h * scaleF);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(scaleF, 0, 0, scaleF, 0, 0);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, PLAN.w, PLAN.h);
+  drawMarks(ctx, PLAN.marks, scaleF);
+  return cv;
+}
+function snapshot3D() {
+  const w = container.clientWidth, h = container.clientHeight;
+  renderer.setPixelRatio(1);
+  renderer.setSize(w * 2, h * 2, false);
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/png');
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(w, h, false);
+  resize3D();
+  return url;
+}
+S_('btnPng').onclick = () => {
+  const f = +S_('selPng').value || 2;
+  if (mode === '3d') {
+    const w = container.clientWidth, h = container.clientHeight;
+    renderer.setPixelRatio(1);
+    renderer.setSize(w * f, h * f, false);
+    renderer.render(scene, camera);
+    const url = renderer.domElement.toDataURL('image/png');
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(w, h, false);
+    resize3D();
+    downloadBlob(dataURLtoBlob(url), 'borne-arcade-3d.png');
+    toast('PNG 3D exporté (' + w * f + ' × ' + h * f + ' px)');
+  } else {
+    const s = clamp(planScale() * f, 0.2, 12000 / Math.max(PLAN.w, PLAN.h));
+    const sf = Math.min(s, 16000 / Math.max(PLAN.h, 1), 16000 / Math.max(PLAN.w, 1));
+    const cv = renderPlanCanvas(sf);
+    downloadBlob(dataURLtoBlob(cv.toDataURL('image/png')), 'plans-decoupe-borne.png');
+    toast('PNG du plan exporté (' + cv.width + ' × ' + cv.height + ' px)');
+  }
+};
+S_('btnSvg').onclick = () => {
+  downloadBlob(new Blob([marksToSVG(PLAN)], { type: 'image/svg+xml' }), 'plans-decoupe-borne.svg');
+  toast('SVG exporté — mm réels, échelle 1:1');
+};
+S_('btnDxf').onclick = () => {
+  downloadBlob(new Blob([marksToDXF(PLAN)], { type: 'application/dxf' }), 'plans-decoupe-borne.dxf');
+  toast('DXF exporté — unités mm (découpe laser / CNC)');
+};
+S_('btnPrint').onclick = () => {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Autorisez les pop-ups pour imprimer', true); return; }
+  if (mode === 'plan') {
+    w.document.write('<html><head><title>Plans de découpe — borne arcade</title><style>@page{margin:8mm}body{margin:0}svg{width:100%;height:auto}</style></head><body>'
+      + marksToSVG(PLAN) + '<scr' + 'ipt>window.onload=function(){window.print()};<\/script></body></html>');
+    w.document.close();
+  } else {
+    w.document.write('<html><head><title>Borne arcade 3D</title><style>@page{margin:10mm}body{margin:0;display:flex;justify-content:center}img{max-width:100%}</style></head><body><img src="'
+      + snapshot3D() + '" onload="window.print()"></body></html>');
+    w.document.close();
+  }
+};
+S_('btnSave').onclick = () => {
+  downloadBlob(new Blob([JSON.stringify({ app: 'arcade-cabinet-builder', version: 1, state: S }, null, 2)],
+    { type: 'application/json' }), 'borne-arcade-projet.json');
+  toast('Projet sauvegardé (JSON)');
+};
+function applyPadProject(p) {
+  const joysticks = p.items.filter(i => i.type === 'joystick');
+  const buttons = p.items.filter(i => i.type === 'button');
+  const texts = p.items.filter(i => i.type === 'text');
+  const images = p.items.filter(i => i.type === 'image');
+  let ppm = 0;
+  if (joysticks.length) { joysticks.forEach(j => ppm += (j.size || 285) / 95); ppm /= joysticks.length; }
+  else if (buttons.length) { buttons.forEach(b => ppm += (b.size || 90) / 30); ppm /= buttons.length; }
+  else ppm = 3;
+  const wmm = (p.pad && p.pad.wmm) || 600;
+  const hmm = (p.pad && p.pad.hmm) || 300;
+  const holes = [];
+  joysticks.forEach(j => holes.push({
+    x: (j.x + j.size / 2) / ppm - wmm / 2, d: (j.y + j.size / 2) / ppm, joy: 1, col: j.color || S.joy1
+  }));
+  buttons.forEach(b => holes.push({
+    x: (b.x + b.size / 2) / ppm - wmm / 2, d: (b.y + b.size / 2) / ppm,
+    dia: clamp(Math.round(b.size / ppm), 22, 36), col: b.color || S.btn1
+  }));
+  S.players = joysticks.length >= 2 ? '2' : '1';
+  S.layout = 'custom';
+  if (joysticks[0] && joysticks[0].color) S.joy1 = joysticks[0].color;
+  S.joy2 = joysticks[1] ? (joysticks[1].color || S.joy1) : S.joy1;
+  if (buttons[0] && buttons[0].color) S.btn1 = buttons[0].color;
+  S.btn2 = buttons.length > 1 ? (buttons[buttons.length - 1].color || S.btn1) : S.btn1;
+  if (wmm >= 420 && wmm <= 900) S.Wi = Math.round(wmm);
+  S.panelCustom = { wmm, hmm, holes };
+  const bg = (p.pad && p.pad.color) || '#111827';
+  const bgSrc = (p.bgImage && p.bgImage.src) || (typeof p.bgImage === 'string' ? p.bgImage : '') || (images[0] ? images[0].src : '');
+  if (bgSrc) S.art.panel = { mode: 'image', text: '', color: '#ffffff', bg, img: bgSrc };
+  else if (texts.length) S.art.panel = { mode: 'text', text: texts.map(t => t.text).join('  '), color: texts[0].color || '#ffffff', bg, img: '' };
+  else S.art.panel = { mode: 'none', text: '', color: '#ffffff', bg, img: '' };
+  syncUI();
+  refresh();
+  snapshot();
+  setMode('3d');
+  toast('Pad Builder importé : ' + holes.length + ' perçages appliqués au panel');
+}
+S_('btnLoad').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const p = JSON.parse(rd.result);
+      if (p.app === 'arcade-pad-builder' && p.items) { applyPadProject(p); return; }
+      if (!p.state || !p.state.H) throw 0;
+      S = Object.assign(JSON.parse(JSON.stringify(DEF)), p.state);
+      S.art = Object.assign(JSON.parse(JSON.stringify(DEF.art)), p.state.art || {});
+      syncUI();
+      refresh();
+      snapshot();
+      toast('Projet chargé');
+    } catch (err) { toast('Fichier projet invalide' + (err && err.message ? ' : ' + err.message : ''), true); }
+  };
+  rd.readAsText(f);
+  e.target.value = '';
+};
+
+/* ---------- import PDF (plan coté) ---------- */
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+function pdfNums(s) {
+  const out = [];
+  (s.match(/\d+(?:[.,]\d+)?/g) || []).forEach(t => {
+    t = t.replace(',', '.');
+    if (t.length >= 5 && t.indexOf('.') < 0) {
+      for (let i = 2; i <= 3; i++) {
+        const b = t.slice(i);
+        if (b.length >= 2 && b.length <= 3) {
+          const va = +t.slice(0, i), vb = +b;
+          if (va >= 15 && va <= 2500 && vb >= 15 && vb <= 2500) out.push(va, vb);
+        }
+      }
+    } else out.push(parseFloat(t));
+  });
+  return out;
+}
+S_('btnPdf').onclick = () => S_('pdfFile').click();
+S_('pdfFile').addEventListener('change', e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!window.pdfjsLib) { toast('Module PDF indisponible (connexion internet requise)', true); return; }
+  toast('Lecture du PDF...');
+  f.arrayBuffer()
+    .then(buf => pdfjsLib.getDocument({ data: buf }).promise)
+    .then(async pdf => {
+      const counts = new Map();
+      const inches = [];
+      let firstImg = '';
+      const pages = Math.min(pdf.numPages, 4);
+      for (let i = 1; i <= pages; i++) {
+        const page = await pdf.getPage(i);
+        const tc = await page.getTextContent();
+        tc.items.forEach(it => {
+          const s = (it.str || '').trim();
+          if (!s) return;
+          const mi = s.match(/(\d{2})\s*(?:″|''|”|")/);
+          if (mi) inches.push(+mi[1]);
+          pdfNums(s).forEach(v => { if (v >= 10) counts.set(v, (counts.get(v) || 0) + 1); });
+        });
+        if (i === 1) {
+          try {
+            const vp1 = page.getViewport({ scale: 1 });
+            const vp = page.getViewport({ scale: Math.min(2, 480 / vp1.width) });
+            const cv = document.createElement('canvas');
+            cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+            await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+            firstImg = cv.toDataURL('image/jpeg', 0.85);
+          } catch { firstImg = ''; }
+        }
+      }
+      const arr = [...counts.entries()];
+      let H = null, D = null, Tk = null, scr = null;
+      const talls = arr.filter(x => x[0] >= 900 && x[0] <= 2300 && x[1] >= 2).map(x => x[0]).sort((a, b) => a - b);
+      if (talls.length) {
+        H = talls[talls.length - 1];
+        for (const v of talls) {
+          if (talls.some(w => w > v && w - v <= v * 0.06)) { H = v; break; }
+        }
+      }
+      const deeps = arr.filter(x => x[0] >= 300 && x[0] <= 1000 && x[1] >= 2 && (!H || Math.abs(x[0] - H) > H * 0.15))
+        .sort((a, b) => (b[1] - a[1]) || (b[0] - a[0]));
+      if (deeps.length) D = deeps[0][0];
+      const ths = arr.filter(x => (x[0] === 15 || x[0] === 16 || x[0] === 18 || x[0] === 19) && x[1] >= 2);
+      if (ths.length) Tk = ths.sort((a, b) => b[1] - a[1])[0][0];
+      if (inches.length) scr = inches.sort((a, b) => b - a)[0];
+      if (!scr) {
+        const bigs = arr.filter(x => x[0] >= 240 && x[0] <= 1100).map(x => x[0]);
+        outer: for (const a of bigs) for (const b of bigs) {
+          if (a > b && a / b > 1.28 && a / b < 1.39) {
+            const dg = Math.hypot(a, b) / 25.4;
+            for (const s of [19, 22, 24, 27, 32]) {
+              if (Math.abs(dg - s) < 1.6) { scr = s; break outer; }
+            }
+          }
+        }
+      }
+      S_('pdfPrev').src = firstImg;
+      S_('pdfPrev').style.display = firstImg ? 'block' : 'none';
+      S_('pdfH').value = H || S.H;
+      S_('pdfD').value = D || S.D;
+      S_('pdfWi').value = S.Wi;
+      S_('pdfT').value = Tk ? String(Tk) : S.T;
+      S_('pdfScr').value = scr || +S.screenIn;
+      S_('pdfFound').textContent = arr.length
+        ? 'Cotes détectées (mm) : ' + arr.sort((a, b) => b[0] - a[0]).slice(0, 24).map(x => x[0]).join(' · ')
+        : 'Aucune cote texte détectée (PDF image ?) — vérifiez les valeurs avant d’appliquer.';
+      S_('pdfModal').classList.add('on');
+    })
+    .catch(err => toast('PDF illisible : ' + (err && err.message ? err.message : err), true));
+});
+S_('pdfCancel').onclick = () => S_('pdfModal').classList.remove('on');
+S_('pdfApply').onclick = () => {
+  S.H = clamp(+S_('pdfH').value || S.H, 300, 2600);
+  S.D = clamp(+S_('pdfD').value || S.D, 200, 1400);
+  S.Wi = clamp(+S_('pdfWi').value || S.Wi, 300, 1200);
+  S.T = S_('pdfT').value;
+  S.screenIn = String(clamp(+S_('pdfScr').value || +S.screenIn, 13, 40));
+  if (S.model === 'custom') { S.model = 'mame'; S_('selModel').value = 'mame'; }
+  S_('pdfModal').classList.remove('on');
+  syncUI();
+  refresh();
+  snapshot();
+  setMode('3d');
+  toast('Plan PDF importé — borne régénérée');
+};
+
+/* ---------- init ---------- */
+syncUI();
+snapshot();
+refresh();
+setMode('3d');
+</script>
+<script>
+(function () {
+  var b = document.createElement('div');
+  b.id = 'errBox';
+  b.style.cssText = 'display:none;position:fixed;left:0;right:0;bottom:0;z-index:99;background:#b91c1c;color:#fff;font:12.5px Inter,sans-serif;padding:8px 14px;white-space:pre-wrap;';
+  document.body.appendChild(b);
+  window.addEventListener('error', function (e) {
+    b.style.display = 'block';
+    b.textContent = 'ERREUR : ' + e.message + ' (ligne ' + e.lineno + ')';
+  });
+  setTimeout(function () {
+    if (!document.querySelector('#view3d canvas')) {
+      b.style.display = 'block';
+      b.textContent = 'La 3D ne demarre pas — verifie ta connexion internet (CDN Three.js).';
+    }
+  }, 5000);
+})();
+</script>
+</body>
+</html>
