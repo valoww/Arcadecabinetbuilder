@@ -83,7 +83,9 @@
   #dmClose { margin-left:auto; }
   #dmCanvas { border:1px solid #26324a; border-radius:8px; cursor:crosshair; display:block; background:#0b0f17; }
   .dmFoot { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
-    .dmTools { display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+  .dmActs { justify-content:flex-end; border-top:1px solid #26324a; padding-top:10px; }
+  .dmActs button { flex:0 0 auto; }
+  .dmTools { display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
   .dmTool.on { background:#1d4ed8; border-color:#60a5fa; color:#fff; }
   .dmLbl { font-size:11px; color:#8fa0b8; display:flex; align-items:center; gap:5px; }
   .dmSep { width:1px; height:22px; background:#26324a; }
@@ -265,7 +267,7 @@
         <legend>Affichage &amp; outils</legend>
         <div class="chk"><input type="checkbox" id="chkNight"> 🌙 Mode nuit (marquee rétroéclairé + LED)</div>
         <div class="chk"><input type="checkbox" id="chkDims"> 📏 Cotes 3D (L × H × P)</div>
-        <div class="chk"><input type="checkbox" id="chkHoles"> 📌 Repères de perçage (plan)</div>
+        <div class="chk"><input type="checkbox" id="chkHoles"> 📍 Repères de perçage (plan)</div>
         <div class="row" style="align-items:center;margin-top:8px;">
           <div style="flex:0 0 30px;"><button class="ghost" id="zoomOut" style="margin:0;padding:6px 8px;">−</button></div>
           <div style="flex:2;"><label style="margin:0;">Zoom plan <span id="zoomVal" style="color:var(--txt);font-weight:700;">ajusté</span></label><input type="range" id="zoomRange" min="10" max="300" value="100" step="5"></div>
@@ -313,6 +315,7 @@
           <button id="btnDims3d" title="Afficher / masquer les cotes">📏 Cotes</button>
           <button id="btnWire" title="Vue fil de fer (CAO)">🕸 Fil</button>
           <button id="btnGrid" title="Grille au sol">▦ Grille</button>
+          <button id="btnDemo" title="Joueurs 3D devant la borne">🧍 Démo</button>
         </div>
       </div>
       <div id="planWrap"><canvas id="planCv"></canvas></div>
@@ -340,7 +343,7 @@
 
 <div id="drawModal">
   <div class="dmBox">
-        <div class="dmBar">
+    <div class="dmBar">
       <b>✏️ Dessin du profil — flanc de la borne (mm réels)</b>
       <span class="dmHint" id="dmHint"></span>
       <button class="ghost" id="dmClose">✕</button>
@@ -357,11 +360,13 @@
       <label class="dmLbl">Opacité <input type="range" id="dmImgAlpha" min="5" max="90" value="35"></label>
       <label class="dmLbl">Échelle <input type="range" id="dmImgScale" min="20" max="300" value="100"></label>
       <button class="ghost" id="dmImgDel">🗑 Retirer</button>
-    </div>
+    </div>    
     <canvas id="dmCanvas"></canvas>
     <div class="dmFoot">
       <span id="dmInfo"></span>
       <span id="dmCoord"></span>
+    </div>
+    <div class="dmFoot dmActs">
       <button class="ghost" id="dmBlank">◻ Partir d'un rectangle</button>
       <button class="ghost" id="dmReset">↺ Revenir au profil actuel</button>
       <button class="ghost" id="dmCancel">Annuler</button>
@@ -380,7 +385,7 @@
 }
 </script>
 <script type="module">
-  /*PURE-START*/
+/*PURE-START*/
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rad = d => d * Math.PI / 180;
 const INCH = 25.4;
@@ -732,8 +737,7 @@ function marksToDXF(pl) {
   return '0\nSECTION\n2\nENTITIES\n' + E.join('\n') + '\n0\nENDSEC\n0\nEOF\n';
 }
 /*PURE-END*/
-
-/* ---------- état & presets ---------- */
+  /* ---------- état & presets ---------- */
 const S_ = id => document.getElementById(id);
 const PRESETS = {
   upright80: { H: 1700, Wi: 560, D: 650, T: '18', screenTilt: 10, panelTilt: 6, marqueeTilt: 12,
@@ -977,6 +981,56 @@ const grid3d = new THREE.GridHelper(8000, 80, 0x5a6b85, 0x39465c);
 grid3d.position.y = 0.6;
 grid3d.visible = S.grid !== false;
 scene.add(grid3d);
+function makeDemoHuman(shirt) {
+  const skin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.65 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.8 });
+  const top = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.7 });
+  const jean = new THREE.MeshStandardMaterial({ color: 0x2e3a4d, roughness: 0.75 });
+  const shoe = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.8 });
+  const h = new THREE.Group();
+  const legG = new THREE.CylinderGeometry(62, 72, 820, 12);
+  [-95, 95].forEach(x => {
+    const leg = new THREE.Mesh(legG, jean);
+    leg.position.set(x, 410, 0);
+    leg.castShadow = true;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(110, 60, 240), shoe);
+    foot.position.set(x, 30, -60);
+    foot.castShadow = true;
+    h.add(leg, foot);
+  });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(380, 560, 230), top);
+  torso.position.y = 1100;
+  torso.castShadow = true;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(40, 45, 60, 10), skin);
+  neck.position.y = 1400;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(105, 20, 16), skin);
+  head.position.y = 1510;
+  head.castShadow = true;
+  const hr = new THREE.Mesh(new THREE.SphereGeometry(108, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), hair);
+  hr.position.y = 1520;
+  h.add(torso, neck, head, hr);
+  [-1, 1].forEach(s => {
+    const sh = new THREE.Group();
+    sh.position.set(s * 215, 1290, 0);
+    const up = new THREE.Mesh(new THREE.CylinderGeometry(42, 38, 330, 10), top);
+    up.position.y = -165;
+    up.castShadow = true;
+    const el = new THREE.Group();
+    el.position.y = -330;
+    const fo = new THREE.Mesh(new THREE.CylinderGeometry(36, 32, 320, 10), skin);
+    fo.position.y = -160;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(45, 14, 12), skin);
+    hand.position.y = -330;
+    el.add(fo, hand);
+    sh.add(up, el);
+    sh.rotation.x = 0.85;
+    el.rotation.x = 0.5;
+    sh.userData.base = 0.85;
+    h.add(sh);
+  });
+  return h;
+}
+
 function applyWire() {
   if (!cab) return;
   cab.traverse(o => {
@@ -1039,7 +1093,7 @@ function artTexture(art, wmm, hmm) {
     const r = Math.max(W / im.width, Hh / im.height);
     x.drawImage(im, (W - im.width * r) / 2, (Hh - im.height * r) / 2, im.width * r, im.height * r);
   }
-   if (art.mode === 'text' && art.text) {
+  if (art.mode === 'text' && art.text) {
     x.save();
     x.translate(W / 2, Hh / 2);
     x.transform(1, 0, -0.12, 1, 0, 0);
@@ -1057,7 +1111,6 @@ function artTexture(art, wmm, hmm) {
     x.fillStyle = art.color || '#fff';
     x.fillText(art.text, 0, 0);
     x.restore();
-  }
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -1085,7 +1138,7 @@ function screenTexture(g) {
   x.fillText('ARCADE', W / 2, Hh * 0.42);
   x.font = '700 ' + Math.round(Hh * 0.075) + 'px Inter, sans-serif';
   x.fillStyle = '#fbbf24';
-  x.fillText(S.screenIn + '\u2033 ' + fmtLabel(S.screenFmt) + ' — INSERT COIN', W / 2, Hh * 0.56);
+  x.fillText(S.screenIn + '″ ' + fmtLabel(S.screenFmt) + ' — INSERT COIN', W / 2, Hh * 0.56);
   x.globalAlpha = 0.14;
   x.fillStyle = '#000';
   for (let y = 0; y < Hh; y += 4) x.fillRect(0, y, W, 2);
@@ -1172,7 +1225,7 @@ function build3D() {
     tex.repeat.set(1 / g.D, 1 / g.H);
     tex.offset.set(0, 0);
     capMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 });
-      }
+  }
   const rf = new THREE.Mesh(flankGeo, [capMat, cm]);
   rf.rotation.y = Math.PI / 2;
   rf.position.x = g.Wi / 2;
@@ -1272,6 +1325,19 @@ function build3D() {
     }
   });
   cab.add(pg);
+
+  /* mode démo : joueurs 3D devant la borne */
+  const demoGrp = new THREE.Group();
+  const nJ = holes.filter(hh => hh.joy).length || +S.players || 1;
+  const demoShirts = [0xc2352f, 0x2f6fc2];
+  for (let di = 0; di < Math.min(2, nJ); di++) {
+    const hum = makeDemoHuman(demoShirts[di]);
+    hum.position.set(nJ > 1 ? (di ? 1 : -1) * g.Wi / 4 : 0, 0, 420);
+    demoGrp.add(hum);
+  }
+  demoGrp.visible = demoOn;
+  cab.add(demoGrp);
+  R3.demoGrp = demoGrp;
 
   /* bezel + écran */
   const sg = new THREE.Group();
@@ -1396,11 +1462,19 @@ function applyMood() {
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
+  if (R3.demoGrp && R3.demoGrp.visible) {
+    const t = performance.now() / 1000;
+    R3.demoGrp.children.forEach((h, i) => {
+      h.position.y = Math.sin(t * 2.2 + i * 1.7) * 10;
+      h.children.forEach(o => {
+        if (o.userData && o.userData.base !== undefined) o.rotation.x = o.userData.base + Math.sin(t * 7 + i * 2.1) * 0.13;
+      });
+    });
+  }
   renderer.render(scene, camera);
 }
 animate();
-
-/* ---------- plan de découpe (canvas) ---------- */
+  /* ---------- plan de découpe (canvas) ---------- */
 function drawMarks(ctx, marks, s) {
   for (const k of marks) {
     if (!S.showHoles && (k.l === 'hole' || k.l === 'mark')) continue;
@@ -1790,8 +1864,7 @@ function bindDraw() {
 }
 bindDraw();
 dmSetTool('move');
-
-/* ---------- modes & overlay 3D ---------- */
+  /* ---------- modes & overlay 3D ---------- */
 function setMode(m) {
   mode = m;
   S_('mode3d').classList.toggle('on', m === '3d');
@@ -1806,9 +1879,17 @@ S_('btnNight3d').onclick = () => { S.night = !S.night; S_('chkNight').checked = 
 S_('btnDims3d').onclick = () => { S.showDims = !S.showDims; S_('chkDims').checked = S.showDims; if (R3.dims) R3.dims.visible = S.showDims; snapshot(); };
 S_('btnWire').onclick = () => { S.wire = !S.wire; applyWire(); snapshot(); };
 S_('btnGrid').onclick = () => { S.grid = !S.grid; grid3d.visible = S.grid; S_('btnGrid').style.opacity = S.grid ? '1' : '0.6'; snapshot(); };
+S_('btnDemo').onclick = {
+  demoOn = !demoOn;
+  S_('btnDemo').style.opacity = demoOn ? '1' : '0.6';
+  if (R3.demoGrp) R3.demoGrp.visible = demoOn;
+  snapshot();
+  toast(demoOn ? 'Mode démo : ' + (R3.demoGrp ? R3.demoGrp.children.length : 0) + ' joueur(s) devant la borne (1,75 m)' : 'Mode démo désactivé');
+};
 
 /* ---------- rafraîchissement global ---------- */
 let rafPend = false, camInit = false;
+let demoOn = false;
 function refresh() {
   if (rafPend) return;
   rafPend = true;
