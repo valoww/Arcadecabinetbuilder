@@ -63,6 +63,17 @@
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #059669; color: #fff;
            padding: 9px 16px; border-radius: 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.4); z-index: 99; }
   .toast.err { background: #b91c1c; }
+  #pdfModal { position: fixed; inset: 0; background: rgba(2,6,23,.72); display: none; align-items: center; justify-content: center; z-index: 60; }
+  #pdfModal.on { display: flex; }
+  #pdfModal .mbox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: min(560px, 92vw); max-height: 88vh; overflow: auto; }
+  #pdfModal h3 { margin: 0 0 10px; font-size: 14px; color: var(--acc); text-transform: uppercase; letter-spacing: .06em; }
+  #pdfPrev { width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 10px; display: none; }
+  #pdfModal .mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  #pdfModal .mgrid label { font-size: 11px; color: var(--muted); display: block; }
+  #pdfModal .mgrid input, #pdfModal .mgrid select { width: 100%; margin-top: 3px; }
+  #pdfModal .mrow { display: flex; gap: 8px; margin-top: 12px; }
+  #pdfModal .mrow button { flex: 1; }
+  #pdfFound { font-size: 10.5px; }
 </style>
 </head>
 <body>
@@ -159,6 +170,7 @@
               <option value="vewlix8">Vewlix 8</option>
               <option value="sanwa6">Sanwa 6</option>
               <option value="sega8">Sega 2×4</option>
+              <option value="custom">Importé (pad JSON)</option>
             </select>
           </div>
         </div>
@@ -255,6 +267,8 @@
         <button class="ghost full" id="btnSvg">⬇ SVG vectoriel — plans mm réels (1:1)</button>
         <button class="ghost full" id="btnDxf">⬇ DXF — découpe laser / CNC</button>
         <button class="ghost full" id="btnPrint">🖨 Imprimer / PDF (plan 1:1)</button>
+        <button class="ghost full" id="btnPdf">📄 Importer un plan PDF coté (génération auto)</button>
+        <input type="file" id="pdfFile" accept="application/pdf,.pdf" style="display:none">
         <div class="row" style="margin-top:6px;">
           <button class="ghost" id="btnSave">💾 Sauver projet</button>
           <label style="margin:3px 0;cursor:pointer;background:#334155;border-radius:8px;padding:7px 10px;text-align:center;font-size:12.5px;">📂 Ouvrir<input type="file" id="btnLoad" accept=".json" style="display:none"></label>
@@ -274,6 +288,26 @@
     </div>
   </div>
 
+<div id="pdfModal">
+  <div class="mbox">
+    <h3>📄 Import d'un plan PDF</h3>
+    <img id="pdfPrev" alt="aperçu du plan">
+    <div class="mgrid">
+      <label>Hauteur totale (mm)<input type="number" id="pdfH" min="300" max="2600"></label>
+      <label>Profondeur (mm)<input type="number" id="pdfD" min="200" max="1400"></label>
+      <label>Largeur intérieure (mm)<input type="number" id="pdfWi" min="300" max="1200"></label>
+      <label>Épaisseur MDF (mm)<select id="pdfT"><option value="16">16</option><option value="18">18</option><option value="19">19</option></select></label>
+      <label>Écran (pouces)<input type="number" id="pdfScr" min="13" max="40" step="1"></label>
+    </div>
+    <div id="pdfFound" class="info"></div>
+    <div class="mrow">
+      <button id="pdfApply">✔ Appliquer et générer la borne</button>
+      <button class="ghost" id="pdfCancel">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script type="importmap">
 {
   "imports": {
@@ -321,25 +355,26 @@ function computeGeo(S) {
   cy = hi < lo ? lo : clamp(cy, lo, hi);
   const bezY0 = cy - bH / 2, bezY1 = cy + bH / 2;
   panelY = Math.min(panelY, bezY0 - 50);
-  const pC = Math.cos(rad(S.panelTilt)), pS = Math.sin(rad(S.panelTilt));
+  const pT = Math.tan(rad(S.panelTilt));
   const cpRearZ = Math.min(D * 0.62, 430);
-  const cpDepth = Math.min(350, cpRearZ - 20);
-  const cpFrontZ = Math.max(15, cpRearZ - cpDepth * pC);
-  const cpFrontY = panelY - cpDepth * pS;
-  const cpLen = Math.hypot(cpRearZ - cpFrontZ, panelY - cpFrontY);
-  const Tn = T / pC;
-  const frontTopY = Math.max(120, cpFrontY - Tn - 12);
+  const cpFrontZ = 0;
+  const cpFrontY = Math.max(panelY - cpRearZ * pT, 60);
+  const aP = Math.atan2(panelY - cpFrontY, cpRearZ);
+  const cpLen = Math.hypot(cpRearZ, panelY - cpFrontY);
+  const Tn = T / Math.cos(aP);
+  const frontTopY = Math.max(5, Math.min(cpFrontY - Tn - 1, cpFrontY - 5));
   const bezZ0 = cpRearZ + 30;
   const bi = clamp(D * 0.06, 30, 150);
   const maxZ = D - bi;
   const bezZ1 = Math.min(bezZ0 + bH * Math.tan(rad(S.screenTilt)), maxZ - 30);
-  const bezLen = bH / Math.cos(rad(S.screenTilt));
+  const bezLen = Math.hypot(bezZ1 - bezZ0, bezY1 - bezY0);
   const mrqZ0 = Math.min(bezZ1 + 10, maxZ - 20);
   const mrqZ1 = Math.min(mrqZ0 + (H - marqY0) * Math.tan(rad(S.marqueeTilt)), maxZ);
-  const marqLen = (H - marqY0) / Math.cos(rad(S.marqueeTilt));
-  const shelfD = bezZ1 - bezZ0 + 80;
-  const backH = Math.max(140, H - bi - 100);
-  const topD = Math.max(40, D - mrqZ1);
+  const marqLen = Math.hypot(mrqZ1 - mrqZ0, H - marqY0);
+  const bezA = Math.atan2(bezY1 - bezY0, bezZ1 - bezZ0);
+  const shelfD = Math.max(60, (-bezZ0 - T * Math.sin(bezA) - 15) - (-(D - T)));
+  const backH = Math.max(140, H - bi - T * 1.4142);
+  const topD = Math.max(12, D - bi - mrqZ1);
   const slopeLen = Math.hypot(bi, bi);
   const prof = [
     [0, 0], [0, frontTopY], [cpFrontZ, frontTopY], [cpFrontZ, cpFrontY],
@@ -380,7 +415,15 @@ function layoutPlayer(kind) {
 }
 function panelHoles(S, g) {
   S = { ...S, players: +S.players, Wi: +S.Wi };
-  const base = layoutPlayer(S.layout);
+  if (S.layout === 'custom' && S.panelCustom && S.panelCustom.holes && S.panelCustom.holes.length) {
+    const holes = S.panelCustom.holes.map(h => ({ ...h, d: clamp(h.d, 30, Math.max(40, g.cpLen - 20)) }));
+    let maxAbs = 0;
+    holes.forEach(h => { maxAbs = Math.max(maxAbs, Math.abs(h.x) + (h.joy ? 46 : (h.dia ? h.dia / 2 + 10 : 24))); });
+    const fit = Math.min(1, (S.Wi / 2 - 40) / Math.max(maxAbs, 1));
+    holes.forEach(h => { h.x *= fit; });
+    return { holes, fit };
+  }
+  const base = layoutPlayer(S.layout === 'custom' ? 'sega8' : S.layout);
   const holes = [];
   const cxp = S.players === 2 ? S.Wi / 4 : 0;
   let maxAbs = 0;
@@ -398,7 +441,7 @@ function panelHoles(S, g) {
     holes.push({ x: 0, d: 62, dia: 24, label: 'START' });
   }
   const fit = Math.min(1, (S.Wi / 2 - 40) / Math.max(maxAbs, 1));
-  holes.forEach(h => { h.x *= fit; });
+  holes.forEach(h => { h.x *= fit; h.d = clamp(h.d, 30, Math.max(40, g.cpLen - 20)); });
   return { holes, fit };
 }
 
@@ -406,7 +449,7 @@ function partsList(S, g) {
   const P = [];
   P.push({ id: 'flank', name: 'FLANC GAUCHE / DROIT', qty: 2, w: g.D, h: g.H });
   P.push({ id: 'fond', name: 'FOND (SOL)', qty: 1, w: g.Wi, h: g.D });
-  P.push({ id: 'avant', name: 'FACE AVANT', qty: 1, w: g.Wi, h: Math.round(g.frontTopY) });
+  P.push({ id: 'avant', name: 'FACE AVANT', qty: 1, w: g.Wi, h: Math.round(g.cpFrontY) });
   P.push({ id: 'panel', name: 'PANNEAU DE CONTRÔLE', qty: 1, w: g.Wi, h: Math.round(g.cpLen) });
   P.push({ id: 'shelf', name: 'SUPPORT ÉCRAN (étagère)', qty: 1, w: g.Wi, h: Math.round(g.shelfD) });
   P.push({ id: 'bezel', name: 'CADRE ÉCRAN (bezel)', qty: 1, w: g.Wi, h: Math.round(g.bezLen) });
@@ -452,9 +495,9 @@ function buildPlanMarks(S, g) {
       dimH(m, ox, ox + g.D, oy + g.H + 22, g.D + ' mm');
       dimV(m, oy, oy + g.H, ox + g.D + 22, g.H + ' mm');
       const mp = (a, b) => [ox + (a[0] + b[0]) / 2, oy + (g.H - (a[1] + b[1]) / 2)];
-      const q1 = mp(g.profile[4], g.profile[5]);
-      const q2 = mp(g.profile[5], g.profile[6]);
-      const q3 = mp(g.profile[7], g.profile[8]);
+      const q1 = mp(g.profile[3], g.profile[4]);
+      const q2 = mp(g.profile[4], g.profile[5]);
+      const q3 = mp(g.profile[6], g.profile[7]);
       m.push({ t: 'text', l: 'txt', x: q1[0] + 8, y: q1[1], s: 'panel ' + S.panelTilt + '°', size: 11 });
       m.push({ t: 'text', l: 'txt', x: q2[0] + 8, y: q2[1], s: 'écran ' + S.screenTilt + '°', size: 11 });
       m.push({ t: 'text', l: 'txt', x: q3[0] + 8, y: q3[1], s: 'fronton ' + S.marqueeTilt + '°', size: 11 });
@@ -594,6 +637,7 @@ const DEF = {
   screenIn: '22', screenFmt: '43', players: '2', layout: 'vewlix8',
   joy1: '#e11d48', joy2: '#38bdf8', btn1: '#e11d48', btn2: '#38bdf8',
   led: true, coinDoor: true, night: false, showDims: true, showHoles: true,
+  panelCustom: null,
   art: {
     marquee: { mode: 'text',  text: 'ARCADE',   color: '#ffffff', bg: '#7c1d6f', img: '' },
     side:    { mode: 'text',  text: 'SIDE ART', color: '#f43f5e', bg: '#0b0f19', img: '' },
@@ -974,20 +1018,23 @@ function build3D() {
   const bottom = board(g.Wi, g.T, g.D, cm); bottom.position.set(0, g.T / 2, -g.D / 2);
   const top = board(g.Wi, g.T, g.topD, cm); top.position.set(0, g.H - g.T / 2, -(g.mrqZ1 + g.topD / 2));
   const slope = board(g.Wi, g.T, g.slopeLen, cm);
-  slope.rotation.x = -Math.PI / 4;
-  slope.position.set(0, g.H - g.bi / 2, -(g.D - g.bi / 2));
-  const back = board(g.Wi, g.backH, g.T, cm); back.position.set(0, g.backH / 2 + 40, -g.D + g.T / 2);
-  const front = board(g.Wi, g.frontTopY, g.T, cm); front.position.set(0, g.frontTopY / 2, -g.T / 2);
+  const slA = Math.atan2(-g.bi, g.bi);
+  slope.rotation.x = slA - Math.PI / 2;
+  const slz = [0, -Math.sin(slope.rotation.x), Math.cos(slope.rotation.x)];
+  slope.position.set(0, g.H - g.bi / 2 - g.T / 2 * slz[1], -(g.D - g.bi / 2) - g.T / 2 * slz[2]);
+  const back = board(g.Wi, g.backH, g.T, cm); back.position.set(0, g.backH / 2, -g.D + g.T / 2);
+  const front = board(g.Wi, g.cpFrontY, g.T, cm); front.position.set(0, g.cpFrontY / 2, -g.T / 2);
   const shelf = board(g.Wi, g.T, g.shelfD, cm);
-  shelf.position.set(0, g.bezY0 - g.T / 2, -(g.bezZ0 + g.bezZ1) / 2);
+  shelf.position.set(0, g.bezY0 - g.T * Math.cos(Math.atan2(g.bezY1 - g.bezY0, g.bezZ1 - g.bezZ0)) - 0.5 - g.T / 2,
+    -(g.D - g.T) + g.shelfD / 2);
   cab.add(bottom, top, slope, back, front, shelf);
 
   /* monnayeur */
   if (S.coinDoor && g.frontTopY > 430) {
     const door = board(330, 300, 10, new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.6, roughness: 0.4 }));
-    door.position.set(0, 230, 5);
+    door.position.set(0, 230, 5.2);
     const slot = board(90, 8, 12, new THREE.MeshStandardMaterial({ color: 0x05070d, metalness: 0.8, roughness: 0.3 }));
-    slot.position.set(0, 410, 6);
+    slot.position.set(0, 410, 11);
     cab.add(door, slot);
   }
 
@@ -999,8 +1046,8 @@ function build3D() {
     const L = Math.hypot(ey, ez);
     if (L < 30) continue;
     const my = (a[1] + b[1]) / 2, mz = -(a[0] + b[0]) / 2;
-    for (const sx of [g.Wi / 2 + g.T, -g.Wi / 2 - g.T]) {
-      const tm = new THREE.Mesh(new THREE.BoxGeometry(g.T + 8, L, 6), tmMat);
+    for (const sx of [g.Wi / 2 + g.T / 2, -g.Wi / 2 - g.T / 2]) {
+      const tm = new THREE.Mesh(new THREE.BoxGeometry(g.T + 4, L, 6), tmMat);
       tm.rotation.x = Math.atan2(ez, ey);
       tm.position.set(sx, my, mz);
       tm.castShadow = true;
@@ -1010,7 +1057,7 @@ function build3D() {
 
   /* panneau de contrôle */
   const pg = new THREE.Group();
-  pg.rotation.x = rad(S.panelTilt) - Math.PI / 2;
+  pg.rotation.x = Math.atan2(g.panelY - g.cpFrontY, g.cpRearZ - g.cpFrontZ) - Math.PI / 2;
   pg.position.set(0, (g.cpFrontY + g.panelY) / 2, -(g.cpFrontZ + g.cpRearZ) / 2);
   const pBoard = board(g.Wi, g.cpLen, g.T, dark);
   pBoard.position.z = -g.T / 2;
@@ -1034,13 +1081,13 @@ function build3D() {
         new THREE.MeshStandardMaterial({ color: 0x1c1f26, roughness: 0.4 }));
       shaft.position.set(px, py, 30);
       const ball = new THREE.Mesh(new THREE.SphereGeometry(17, 24, 18),
-        new THREE.MeshStandardMaterial({ color: pi === 1 ? S.joy1 : S.joy2, roughness: 0.25 }));
+        new THREE.MeshStandardMaterial({ color: h.col || (pi === 1 ? S.joy1 : S.joy2), roughness: 0.25 }));
       ball.position.set(px, py, 64);
       ball.castShadow = true;
       pg.add(plate, shaft, ball);
     } else {
       const pi = +S.players === 2 && px > 0 ? 2 : 1;
-      const col = h.label ? (h.label === '1P' ? S.btn1 : h.label === '2P' ? S.btn2 : '#eab308') : (pi === 1 ? S.btn1 : S.btn2);
+      const col = h.col || (h.label ? (h.label === '1P' ? S.btn1 : h.label === '2P' ? S.btn2 : '#eab308') : (pi === 1 ? S.btn1 : S.btn2));
       const mat = new THREE.MeshStandardMaterial({
         color: col, roughness: 0.3,
         emissive: col, emissiveIntensity: S.led ? 0.35 : 0.02
@@ -1059,9 +1106,10 @@ function build3D() {
 
   /* bezel + écran */
   const sg = new THREE.Group();
-  sg.rotation.x = -rad(S.screenTilt);
+  const bezA = Math.atan2(g.bezY1 - g.bezY0, g.bezZ1 - g.bezZ0);
+  sg.rotation.x = bezA - Math.PI / 2;
   sg.position.set(0, (g.bezY0 + g.bezY1) / 2, -(g.bezZ0 + g.bezZ1) / 2);
-  const cutLen = g.cutH / Math.cos(rad(S.screenTilt));
+  const cutLen = g.cutH / Math.sin(bezA);
   const bezBoard = board(g.Wi, g.bezLen, g.T, dark);
   bezBoard.position.z = -g.T / 2;
   sg.add(bezBoard);
@@ -1081,6 +1129,7 @@ function build3D() {
     const bt = artTexture(S.art.bezel, g.Wi, g.bezLen);
     bt.wrapS = bt.wrapT = THREE.ClampToEdgeWrapping;
     bt.repeat.set(1 / g.Wi, 1 / g.bezLen);
+    bt.offset.set(0.5, 0.5);
     bzMat = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.65, side: THREE.DoubleSide });
   } else {
     bzMat = new THREE.MeshStandardMaterial({ color: 0x0b0e13, roughness: 0.8, side: THREE.DoubleSide });
@@ -1090,10 +1139,10 @@ function build3D() {
   sg.add(frame);
   const scrMat = new THREE.MeshStandardMaterial({
     map: screenTexture(g), roughness: 0.35,
-    emissive: 0xffffff, emissiveMap: screenTexture(g), emissiveIntensity: 0.25
+    emissive: 0xffffff, emissiveMap: screenTexture(g), emissiveIntensity: 0.85
   });
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(g.cutW, cutLen), scrMat);
-  scr.position.z = -1;
+  scr.position.z = 0.5;
   sg.add(scr);
   const mon = board(g.cutW + 60, cutLen + 60, 45, new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 }));
   mon.position.z = -g.T - 24;
@@ -1107,7 +1156,7 @@ function build3D() {
 
   /* marquee rétroéclairé */
   const mg = new THREE.Group();
-  mg.rotation.x = -rad(S.marqueeTilt);
+  mg.rotation.x = Math.atan2(g.H - g.marqY0, g.mrqZ1 - g.mrqZ0) - Math.PI / 2;
   mg.position.set(0, (g.marqY0 + g.H) / 2, -(g.mrqZ0 + g.mrqZ1) / 2);
   const mBoard = board(g.Wi, g.marqLen, g.T, cm);
   mBoard.position.z = -g.T / 2;
@@ -1126,6 +1175,24 @@ function build3D() {
   R3.mqLight = mqLight;
   R3.marqueeMat = mqMat;
   cab.add(mg);
+
+  /* remplissages entre pièces (fermeture du profil) */
+  const chordBoard = (p, q, mat) => {
+    const dz = q[0] - p[0], dy = q[1] - p[1];
+    const L = Math.hypot(dz, dy);
+    if (L < 8) return null;
+    const gr = new THREE.Group();
+    gr.rotation.x = Math.atan2(dy, dz) - Math.PI / 2;
+    gr.position.set(0, (p[1] + q[1]) / 2, -(p[0] + q[0]) / 2);
+    const b = board(g.Wi, L, g.T, mat);
+    b.position.z = -g.T / 2;
+    gr.add(b);
+    return gr;
+  };
+  const f1 = chordBoard(g.profile[3], g.profile[4], dark);
+  const f2 = chordBoard(g.profile[5], g.profile[6], dark);
+  if (f1) cab.add(f1);
+  if (f2) cab.add(f2);
 
   /* cotes 3D */
   const dims = new THREE.Group();
@@ -1149,7 +1216,7 @@ function applyMood() {
   fill.intensity = n ? 0.1 : 0.5;
   ground.material.color.set(n ? 0x0b1018 : 0x9aa7b6);
   if (R3.marqueeMat) R3.marqueeMat.emissiveIntensity = n ? 1.25 : 0.3;
-  if (R3.screenMat) R3.screenMat.emissiveIntensity = n ? 0.95 : 0.25;
+  if (R3.screenMat) R3.screenMat.emissiveIntensity = n ? 1.1 : 0.85;
   R3.led.forEach(m => { m.emissiveIntensity = n && S.led ? 1.0 : (S.led ? 0.35 : 0.02); });
   if (R3.mqLight) R3.mqLight.visible = n;
   if (R3.scrLight) R3.scrLight.visible = n;
@@ -1352,6 +1419,44 @@ S_('btnSave').onclick = () => {
     { type: 'application/json' }), 'borne-arcade-projet.json');
   toast('Projet sauvegardé (JSON)');
 };
+function applyPadProject(p) {
+  const joysticks = p.items.filter(i => i.type === 'joystick');
+  const buttons = p.items.filter(i => i.type === 'button');
+  const texts = p.items.filter(i => i.type === 'text');
+  const images = p.items.filter(i => i.type === 'image');
+  let ppm = 0;
+  if (joysticks.length) { joysticks.forEach(j => ppm += (j.size || 285) / 95); ppm /= joysticks.length; }
+  else if (buttons.length) { buttons.forEach(b => ppm += (b.size || 90) / 30); ppm /= buttons.length; }
+  else ppm = 3;
+  const wmm = (p.pad && p.pad.wmm) || 600;
+  const hmm = (p.pad && p.pad.hmm) || 300;
+  const holes = [];
+  joysticks.forEach(j => holes.push({
+    x: (j.x + j.size / 2) / ppm - wmm / 2, d: (j.y + j.size / 2) / ppm, joy: 1, col: j.color || S.joy1
+  }));
+  buttons.forEach(b => holes.push({
+    x: (b.x + b.size / 2) / ppm - wmm / 2, d: (b.y + b.size / 2) / ppm,
+    dia: clamp(Math.round(b.size / ppm), 22, 36), col: b.color || S.btn1
+  }));
+  S.players = joysticks.length >= 2 ? '2' : '1';
+  S.layout = 'custom';
+  if (joysticks[0] && joysticks[0].color) S.joy1 = joysticks[0].color;
+  S.joy2 = joysticks[1] ? (joysticks[1].color || S.joy1) : S.joy1;
+  if (buttons[0] && buttons[0].color) S.btn1 = buttons[0].color;
+  S.btn2 = buttons.length > 1 ? (buttons[buttons.length - 1].color || S.btn1) : S.btn1;
+  if (wmm >= 420 && wmm <= 900) S.Wi = Math.round(wmm);
+  S.panelCustom = { wmm, hmm, holes };
+  const bg = (p.pad && p.pad.color) || '#111827';
+  const bgSrc = (p.bgImage && p.bgImage.src) || (typeof p.bgImage === 'string' ? p.bgImage : '') || (images[0] ? images[0].src : '');
+  if (bgSrc) S.art.panel = { mode: 'image', text: '', color: '#ffffff', bg, img: bgSrc };
+  else if (texts.length) S.art.panel = { mode: 'text', text: texts.map(t => t.text).join('  '), color: texts[0].color || '#ffffff', bg, img: '' };
+  else S.art.panel = { mode: 'none', text: '', color: '#ffffff', bg, img: '' };
+  syncUI();
+  refresh();
+  snapshot();
+  setMode('3d');
+  toast('Pad Builder importé : ' + holes.length + ' perçages appliqués au panel');
+}
 S_('btnLoad').onchange = e => {
   const f = e.target.files[0];
   if (!f) return;
@@ -1359,6 +1464,7 @@ S_('btnLoad').onchange = e => {
   rd.onload = () => {
     try {
       const p = JSON.parse(rd.result);
+      if (p.app === 'arcade-pad-builder' && p.items) { applyPadProject(p); return; }
       if (!p.state || !p.state.H) throw 0;
       S = Object.assign(JSON.parse(JSON.stringify(DEF)), p.state);
       S.art = Object.assign(JSON.parse(JSON.stringify(DEF.art)), p.state.art || {});
@@ -1366,10 +1472,118 @@ S_('btnLoad').onchange = e => {
       refresh();
       snapshot();
       toast('Projet chargé');
-    } catch { toast('Fichier projet invalide', true); }
+    } catch (err) { toast('Fichier projet invalide' + (err && err.message ? ' : ' + err.message : ''), true); }
   };
   rd.readAsText(f);
   e.target.value = '';
+};
+
+/* ---------- import PDF (plan coté) ---------- */
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+function pdfNums(s) {
+  const out = [];
+  (s.match(/\d+(?:[.,]\d+)?/g) || []).forEach(t => {
+    t = t.replace(',', '.');
+    if (t.length >= 5 && t.indexOf('.') < 0) {
+      for (let i = 2; i <= 3; i++) {
+        const b = t.slice(i);
+        if (b.length >= 2 && b.length <= 3) {
+          const va = +t.slice(0, i), vb = +b;
+          if (va >= 15 && va <= 2500 && vb >= 15 && vb <= 2500) out.push(va, vb);
+        }
+      }
+    } else out.push(parseFloat(t));
+  });
+  return out;
+}
+S_('btnPdf').onclick = () => S_('pdfFile').click();
+S_('pdfFile').addEventListener('change', e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!window.pdfjsLib) { toast('Module PDF indisponible (connexion internet requise)', true); return; }
+  toast('Lecture du PDF...');
+  f.arrayBuffer()
+    .then(buf => pdfjsLib.getDocument({ data: buf }).promise)
+    .then(async pdf => {
+      const counts = new Map();
+      const inches = [];
+      let firstImg = '';
+      const pages = Math.min(pdf.numPages, 4);
+      for (let i = 1; i <= pages; i++) {
+        const page = await pdf.getPage(i);
+        const tc = await page.getTextContent();
+        tc.items.forEach(it => {
+          const s = (it.str || '').trim();
+          if (!s) return;
+          const mi = s.match(/(\d{2})\s*(?:″|''|”|")/);
+          if (mi) inches.push(+mi[1]);
+          pdfNums(s).forEach(v => { if (v >= 10) counts.set(v, (counts.get(v) || 0) + 1); });
+        });
+        if (i === 1) {
+          try {
+            const vp1 = page.getViewport({ scale: 1 });
+            const vp = page.getViewport({ scale: Math.min(2, 480 / vp1.width) });
+            const cv = document.createElement('canvas');
+            cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+            await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+            firstImg = cv.toDataURL('image/jpeg', 0.85);
+          } catch { firstImg = ''; }
+        }
+      }
+      const arr = [...counts.entries()];
+      let H = null, D = null, Tk = null, scr = null;
+      const talls = arr.filter(x => x[0] >= 900 && x[0] <= 2300 && x[1] >= 2).map(x => x[0]).sort((a, b) => a - b);
+      if (talls.length) {
+        H = talls[talls.length - 1];
+        for (const v of talls) {
+          if (talls.some(w => w > v && w - v <= v * 0.06)) { H = v; break; }
+        }
+      }
+      const deeps = arr.filter(x => x[0] >= 300 && x[0] <= 1000 && x[1] >= 2 && (!H || Math.abs(x[0] - H) > H * 0.15))
+        .sort((a, b) => (b[1] - a[1]) || (b[0] - a[0]));
+      if (deeps.length) D = deeps[0][0];
+      const ths = arr.filter(x => (x[0] === 15 || x[0] === 16 || x[0] === 18 || x[0] === 19) && x[1] >= 2);
+      if (ths.length) Tk = ths.sort((a, b) => b[1] - a[1])[0][0];
+      if (inches.length) scr = inches.sort((a, b) => b - a)[0];
+      if (!scr) {
+        const bigs = arr.filter(x => x[0] >= 240 && x[0] <= 1100).map(x => x[0]);
+        outer: for (const a of bigs) for (const b of bigs) {
+          if (a > b && a / b > 1.28 && a / b < 1.39) {
+            const dg = Math.hypot(a, b) / 25.4;
+            for (const s of [19, 22, 24, 27, 32]) {
+              if (Math.abs(dg - s) < 1.6) { scr = s; break outer; }
+            }
+          }
+        }
+      }
+      S_('pdfPrev').src = firstImg;
+      S_('pdfPrev').style.display = firstImg ? 'block' : 'none';
+      S_('pdfH').value = H || S.H;
+      S_('pdfD').value = D || S.D;
+      S_('pdfWi').value = S.Wi;
+      S_('pdfT').value = Tk ? String(Tk) : S.T;
+      S_('pdfScr').value = scr || +S.screenIn;
+      S_('pdfFound').textContent = arr.length
+        ? 'Cotes détectées (mm) : ' + arr.sort((a, b) => b[0] - a[0]).slice(0, 24).map(x => x[0]).join(' · ')
+        : 'Aucune cote texte détectée (PDF image ?) — vérifiez les valeurs avant d’appliquer.';
+      S_('pdfModal').classList.add('on');
+    })
+    .catch(err => toast('PDF illisible : ' + (err && err.message ? err.message : err), true));
+});
+S_('pdfCancel').onclick = () => S_('pdfModal').classList.remove('on');
+S_('pdfApply').onclick = () => {
+  S.H = clamp(+S_('pdfH').value || S.H, 300, 2600);
+  S.D = clamp(+S_('pdfD').value || S.D, 200, 1400);
+  S.Wi = clamp(+S_('pdfWi').value || S.Wi, 300, 1200);
+  S.T = S_('pdfT').value;
+  S.screenIn = String(clamp(+S_('pdfScr').value || +S.screenIn, 13, 40));
+  S_('pdfModal').classList.remove('on');
+  syncUI();
+  refresh();
+  snapshot();
+  setMode('3d');
+  toast('Plan PDF importé — borne régénérée');
 };
 
 /* ---------- init ---------- */
