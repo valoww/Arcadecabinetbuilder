@@ -1879,7 +1879,7 @@ S_('btnNight3d').onclick = () => { S.night = !S.night; S_('chkNight').checked = 
 S_('btnDims3d').onclick = () => { S.showDims = !S.showDims; S_('chkDims').checked = S.showDims; if (R3.dims) R3.dims.visible = S.showDims; snapshot(); };
 S_('btnWire').onclick = () => { S.wire = !S.wire; applyWire(); snapshot(); };
 S_('btnGrid').onclick = () => { S.grid = !S.grid; grid3d.visible = S.grid; S_('btnGrid').style.opacity = S.grid ? '1' : '0.6'; snapshot(); };
-S_('btnDemo').onclick = {
+S_('btnDemo').onclick = () => {
   demoOn = !demoOn;
   S_('btnDemo').style.opacity = demoOn ? '1' : '0.6';
   if (R3.demoGrp) R3.demoGrp.visible = demoOn;
