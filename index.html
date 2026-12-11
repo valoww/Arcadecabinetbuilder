@@ -83,6 +83,11 @@
   #dmClose { margin-left:auto; }
   #dmCanvas { border:1px solid #26324a; border-radius:8px; cursor:crosshair; display:block; background:#0b0f17; }
   .dmFoot { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
+    .dmTools { display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+  .dmTool.on { background:#1d4ed8; border-color:#60a5fa; color:#fff; }
+  .dmLbl { font-size:11px; color:#8fa0b8; display:flex; align-items:center; gap:5px; }
+  .dmSep { width:1px; height:22px; background:#26324a; }
+  #dmImgAlpha, #dmImgScale { width:70px; }
   #dmInfo { flex:1; font-size:12px; color:#8fa0b8; min-width:180px; }
   #dmCoord { font-size:12px; color:#fbbf24; min-width:200px; text-align:right; }
 </style>
@@ -335,10 +340,23 @@
 
 <div id="drawModal">
   <div class="dmBox">
-    <div class="dmBar">
+        <div class="dmBar">
       <b>✏️ Dessin du profil — flanc de la borne (mm réels)</b>
-      <span class="dmHint">Glisser un point = déplacer · double-clic sur un bord = ajouter un point · Alt+clic sur un point = supprimer · points orange = pièces structurantes</span>
+      <span class="dmHint" id="dmHint"></span>
       <button class="ghost" id="dmClose">✕</button>
+    </div>
+    <div class="dmTools">
+      <button class="ghost dmTool on" id="dmTMove">✥ Déplacer</button>
+      <button class="ghost dmTool" id="dmTLine">╱ Ligne</button>
+      <button class="ghost dmTool" id="dmTCurve">⌒ Courbe</button>
+      <span class="dmSep"></span>
+      <button class="ghost" id="dmUndo">↶ Annuler le trait</button>
+      <span class="dmSep"></span>
+      <button class="ghost" id="dmImgBtn">🖼 Image gabarit…</button>
+      <input type="file" id="dmImgFile" accept="image/*" style="display:none">
+      <label class="dmLbl">Opacité <input type="range" id="dmImgAlpha" min="5" max="90" value="35"></label>
+      <label class="dmLbl">Échelle <input type="range" id="dmImgScale" min="20" max="300" value="100"></label>
+      <button class="ghost" id="dmImgDel">🗑 Retirer</button>
     </div>
     <canvas id="dmCanvas"></canvas>
     <div class="dmFoot">
@@ -1449,7 +1467,57 @@ function updateRecap() {
 }
 
 /* ---------- éditeur de profil (dessin) ---------- */
-const DM = { pts: [], drag: -1, hover: -1, s: 1, ox: 0, oy: 0 };
+const DM = { pts: [], drag: -1, hover: -1, s: 1, ox: 0, oy: 0, tool: 'move', undo: [], curve: null, mouse: null,
+  img: null, imgA: 0.35, imgS: 1, imgX: 0, imgY: 0, imgDrag: null };
+function dmPush() {
+  DM.undo.push(JSON.stringify(DM.pts));
+  if (DM.undo.length > 80) DM.undo.shift();
+}
+function dmUndoFn() {
+  if (!DM.undo.length) { toast('Rien à annuler dans le dessin'); return; }
+  DM.pts = JSON.parse(DM.undo.pop());
+  DM.curve = null; DM.drag = -1;
+  dmDraw();
+}
+function dmSetTool(t) {
+  DM.tool = t; DM.curve = null; DM.mouse = null;
+  ['dmTMove', 'dmTLine', 'dmTCurve'].forEach(id => S_(id).classList.toggle('on', id === 'dmT' + t.charAt(0).toUpperCase() + t.slice(1)));
+  const hints = {
+    move: 'Glisser un point = déplacer · double-clic sur un bord = ajouter un point · Alt+clic sur un point = supprimer · clic dans le vide = déplacer le gabarit image',
+    line: 'Outil Ligne : clique (ou clique-glisse) le long du contour pour poser des points — ils s’accrochent au bord le plus proche',
+    curve: 'Outil Courbe : 1er clic = départ · 2e clic = bosse (bouge la souris pour voir la courbe) · 3e clic = fin · Échap = annuler la courbe'
+  };
+  S_('dmHint').textContent = hints[t] || '';
+  S_('dmCanvas').style.cursor = t === 'move' ? 'default' : 'crosshair';
+}
+function dmSegNearest(px, py) {
+  let bi = 0, bt = 0, bd = Infinity;
+  for (let i = 0; i < DM.pts.length; i++) {
+    const a = DM.pts[i], b = DM.pts[(i + 1) % DM.pts.length];
+    const ax = dmX(a.z), ay = dmY(a.y), bx = dmX(b.z), by = dmY(b.y);
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    if (!L2) continue;
+    let t = ((px - ax) * dx + (py - ay) * dy) / L2;
+    t = Math.max(0.02, Math.min(0.98, t));
+    const cx = ax + t * dx, cy = ay + t * dy;
+    const d = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+    if (d < bd) { bd = d; bi = i; bt = t; }
+  }
+  const a = DM.pts[bi], b = DM.pts[(bi + 1) % DM.pts.length];
+  return { i: bi, z: dmSnap(a.z + (b.z - a.z) * bt), y: Math.max(0, dmSnap(a.y + (b.y - a.y) * bt)) };
+}
+function dmTemplate() {
+  if (S.model === 'custom' && S.customProfile && S.customProfile.tmpl && S.customProfile.tmpl.src) {
+    if (!DM.img || DM.img.src !== S.customProfile.tmpl.src) {
+      const im = new Image();
+      im.onload = () => { dmFit(); dmDraw(); };
+      im.src = S.customProfile.tmpl.src;
+      DM.img = im;
+    }
+    DM.imgA = S.customProfile.tmpl.alpha || 0.35;
+    S_('dmImgAlpha').value = Math.round(DM.imgA * 100);
+  }
+}
 const DM_ROLE_TXT = { start: 'origine', frontTop: 'haut façade', cpFront: 'haut panel (avant)',
   panelRear: 'panel (arrière)', bezBot: 'bezel (bas)', bezTop: 'bezel (haut)',
   marqBot: 'fronton (bas)', marqTop: 'fronton (haut)', topRear: 'toit (arrière)',
@@ -1464,6 +1532,7 @@ function dmLoad() {
   if (S.model === 'custom' && S.customProfile) src = S.customProfile.pts;
   else src = GEO.profile.map((p, i) => ({ z: p[0], y: p[1], role: GEO_ROLES[i] || '' }));
   DM.pts = JSON.parse(JSON.stringify(src));
+  dmTemplate();
   dmFit(); dmDraw();
 }
 function dmBlank() {
@@ -1508,6 +1577,13 @@ const dmHm = py => (DM.oy - py) / DM.s;
 function dmDraw() {
   const cv = S_('dmCanvas'), ctx = cv.getContext('2d');
   ctx.fillStyle = '#0b0f17'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (DM.img && DM.img.complete && DM.img.naturalWidth) {
+    const fit = Math.min(cv.width / DM.img.naturalWidth, cv.height / DM.img.naturalHeight) * DM.imgS;
+    const iw = DM.img.naturalWidth * fit, ih = DM.img.naturalHeight * fit;
+    ctx.globalAlpha = DM.imgA;
+    ctx.drawImage(DM.img, (cv.width - iw) / 2 + DM.imgX, (cv.height - ih) / 2 + DM.imgY, iw, ih);
+    ctx.globalAlpha = 1;
+  }
   const step = 50;
   ctx.strokeStyle = '#1c2536'; ctx.lineWidth = 1;
   for (let z = Math.floor(dmZ(0) / step) * step; z <= dmZ(cv.width); z += step) {
@@ -1535,6 +1611,24 @@ function dmDraw() {
   });
   ctx.font = '11px Inter, Arial, sans-serif'; ctx.fillStyle = '#fdba74'; ctx.textAlign = 'left';
   DM.pts.forEach(p => { if (p.role && DM_ROLE_TXT[p.role]) ctx.fillText(DM_ROLE_TXT[p.role], dmX(p.z) + 10, dmY(p.y) - 8); });
+  if (DM.tool === 'curve' && DM.curve && DM.mouse) {
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(dmX(DM.curve.p0.z), dmY(DM.curve.p0.y));
+    if (DM.curve.p1) {
+      for (let k = 1; k <= 16; k++) {
+        const t = k / 16, u = 1 - t;
+        ctx.lineTo(dmX(u * u * DM.curve.p0.z + 2 * u * t * DM.curve.p1.z + t * t * dmZ(DM.mouse.x)),
+          dmY(u * u * DM.curve.p0.y + 2 * u * t * DM.curve.p1.y + t * t * dmHm(DM.mouse.y)));
+      }
+    } else {
+      ctx.lineTo(DM.mouse.x, DM.mouse.y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   S_('dmInfo').textContent = DM.pts.length + ' points — ce contour devient tes 2 flancs et pilote toute la borne (3D + plans)';
 }
 function dmPt(ev) {
@@ -1555,16 +1649,54 @@ function bindDraw() {
   cv.addEventListener('mousedown', ev => {
     const q = dmPt(ev);
     const i = dmNear(q.x, q.y);
-    if (i < 0) return;
-    if (ev.altKey) {
+    if (ev.button === 2) return;
+    if (ev.altKey && i >= 0) {
       if (DM.pts[i].role) { toast('Point structurant : il ne peut pas être supprimé'); return; }
       if (DM.pts.length <= 5) { toast('Minimum 5 points', true); return; }
+      dmPush();
       DM.pts.splice(i, 1); dmDraw(); return;
     }
-    DM.drag = i; dmDraw();
+    if (DM.tool === 'line' || DM.tool === 'curve') {
+      if (DM.tool === 'line') {
+        dmPush();
+        const s = dmSegNearest(q.x, q.y);
+        DM.pts.splice(s.i + 1, 0, { z: s.z, y: s.y, role: '' });
+        DM.drag = s.i + 1;
+      } else if (!DM.curve) {
+        const s = dmSegNearest(q.x, q.y);
+        DM.curve = { i: s.i, p0: { z: s.z, y: s.y }, p1: null };
+      } else if (!DM.curve.p1) {
+        DM.curve.p1 = { z: Math.max(0, dmSnap(dmZ(q.x))), y: Math.max(0, dmSnap(dmHm(q.y))) };
+      } else {
+        dmPush();
+        const c = DM.curve;
+        const p2 = { z: Math.max(0, dmSnap(dmZ(q.x))), y: Math.max(0, dmSnap(dmHm(q.y))) };
+        const add = [{ z: c.p0.z, y: c.p0.y, role: '' }];
+        for (let k = 1; k < 16; k++) {
+          const t = k / 16, u = 1 - t;
+          add.push({ z: Math.max(0, dmSnap(u * u * c.p0.z + 2 * u * t * c.p1.z + t * t * p2.z)),
+            y: Math.max(0, dmSnap(u * u * c.p0.y + 2 * u * t * c.p1.y + t * t * p2.y)), role: '' });
+        }
+        add.push({ z: p2.z, y: p2.y, role: '' });
+        DM.pts.splice(c.i + 1, 0, ...add);
+        DM.curve = null;
+      }
+      DM.mouse = q;
+      dmDraw();
+      return;
+    }
+    if (i >= 0) { dmPush(); DM.drag = i; dmDraw(); return; }
+    if (DM.img) DM.imgDrag = { x: q.x, y: q.y, ox: DM.imgX, oy: DM.imgY };
   });
   cv.addEventListener('mousemove', ev => {
     const q = dmPt(ev);
+    if (DM.imgDrag) {
+      DM.imgX = DM.imgDrag.ox + q.x - DM.imgDrag.x;
+      DM.imgY = DM.imgDrag.oy + q.y - DM.imgDrag.y;
+      dmDraw();
+      return;
+    }
+    if (DM.curve) { DM.mouse = q; dmDraw(); }
     if (DM.drag >= 0) {
       const p = DM.pts[DM.drag];
       if (p.role === 'start') { p.z = 0; p.y = Math.max(0, dmSnap(dmHm(q.y))); }
@@ -1580,10 +1712,13 @@ function bindDraw() {
     if (h >= 0) {
       const p = DM.pts[h];
       S_('dmCoord').textContent = (p.role ? DM_ROLE_TXT[p.role] : 'point ' + (h + 1)) + ' : z ' + p.z + ' mm · y ' + p.y + ' mm' + (p.role ? '' : ' — Alt+clic = supprimer');
-    } else S_('dmCoord').textContent = '';
+    } else if (!DM.curve) S_('dmCoord').textContent = DM.tool === 'move' ? '' :
+      'z ' + Math.max(0, dmSnap(dmZ(q.x))) + ' mm · y ' + Math.max(0, dmSnap(dmHm(q.y))) + ' mm';
   });
-  window.addEventListener('mouseup', () => { if (DM.drag >= 0) { DM.drag = -1; dmDraw(); } });
+  window.addEventListener('mouseup', () => { if (DM.drag >= 0) { DM.drag = -1; dmDraw(); } DM.imgDrag = null; });
+  cv.addEventListener('contextmenu', ev => ev.preventDefault());
   cv.addEventListener('dblclick', ev => {
+    if (DM.tool === 'curve') return;
     const q = dmPt(ev);
     let seg = -1, bd = 11 * 11;
     for (let i = 0; i < DM.pts.length; i++) {
@@ -1597,18 +1732,49 @@ function bindDraw() {
       if (d < bd) { bd = d; seg = i; }
     }
     if (seg >= 0) {
+      dmPush();
       const a = DM.pts[seg], b = DM.pts[(seg + 1) % DM.pts.length];
       DM.pts.splice(seg + 1, 0, { z: dmSnap((a.z + b.z) / 2), y: dmSnap((a.y + b.y) / 2), role: '' });
       DM.drag = seg + 1;
       dmDraw();
     }
   });
+  document.addEventListener('keydown', ev => {
+    if (!S_('drawModal').classList.contains('on')) return;
+    if (ev.key === 'Escape') {
+      if (DM.curve) { DM.curve = null; dmDraw(); } else S_('drawModal').classList.remove('on');
+    } else if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z')) {
+      ev.preventDefault();
+      dmUndoFn();
+    }
+  });
+  S_('dmTMove').onclick = () => dmSetTool('move');
+  S_('dmTLine').onclick = () => dmSetTool('line');
+  S_('dmTCurve').onclick = () => dmSetTool('curve');
+  S_('dmUndo').onclick = () => dmUndoFn();
+  S_('dmImgBtn').onclick = () => S_('dmImgFile').click();
+  S_('dmImgFile').addEventListener('change', e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const im = new Image();
+      im.onload = () => { DM.imgX = 0; DM.imgY = 0; dmFit(); dmDraw(); toast('Gabarit chargé — règle l’opacité, dessine par-dessus : l’image ne fera jamais partie de la borne'); };
+      im.src = rd.result;
+      DM.img = im;
+    };
+    rd.readAsDataURL(f);
+  });
+  S_('dmImgAlpha').addEventListener('input', e => { DM.imgA = +e.target.value / 100; dmDraw(); });
+  S_('dmImgScale').addEventListener('input', e => { DM.imgS = +e.target.value / 100; dmDraw(); });
+  S_('dmImgDel').onclick = () => { DM.img = null; DM.imgX = 0; DM.imgY = 0; DM.imgS = 1; S_('dmImgScale').value = 100; dmDraw(); };
   S_('dmClose').onclick = S_('dmCancel').onclick = () => S_('drawModal').classList.remove('on');
-  S_('dmReset').onclick = () => dmLoad();
-  S_('dmBlank').onclick = () => dmBlank();
+  S_('dmReset').onclick = () => { dmPush(); dmLoad(); };
+  S_('dmBlank').onclick = () => { dmPush(); dmBlank(); };
   S_('dmApply').onclick = () => {
     if (DM.pts.length < 5) { toast('Trop peu de points', true); return; }
-    S.customProfile = { pts: JSON.parse(JSON.stringify(DM.pts)) };
+    S.customProfile = { pts: JSON.parse(JSON.stringify(DM.pts)), tmpl: DM.img ? { src: DM.img.src, alpha: DM.imgA } : null };
     S.model = 'custom';
     S_('selModel').value = 'custom';
     S_('drawModal').classList.remove('on');
@@ -1617,6 +1783,7 @@ function bindDraw() {
   };
 }
 bindDraw();
+dmSetTool('move');
 
 /* ---------- modes & overlay 3D ---------- */
 function setMode(m) {
