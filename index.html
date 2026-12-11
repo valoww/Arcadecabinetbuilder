@@ -1039,19 +1039,25 @@ function artTexture(art, wmm, hmm) {
     const r = Math.max(W / im.width, Hh / im.height);
     x.drawImage(im, (W - im.width * r) / 2, (Hh - im.height * r) / 2, im.width * r, im.height * r);
   }
-  if (art.mode === 'text' && art.text) {
+   if (art.mode === 'text' && art.text) {
     x.save();
     x.translate(W / 2, Hh / 2);
     x.transform(1, 0, -0.12, 1, 0, 0);
-    x.font = '900 ' + Math.round(Hh * 0.44) + 'px "Arial Black", Inter, sans-serif';
+    let fs = Math.round(Hh * 0.44);
+    x.font = '900 ' + fs + 'px "Arial Black", Inter, sans-serif';
+    const maxW = W * 0.9;
+    const tw = x.measureText(art.text).width;
+    if (tw > maxW) fs = Math.max(16, Math.floor(fs * maxW / tw));
+    x.font = '900 ' + fs + 'px "Arial Black", Inter, sans-serif';
     x.textAlign = 'center';
     x.textBaseline = 'middle';
-    x.lineWidth = Math.max(4, Hh * 0.022);
+    x.lineWidth = Math.max(4, fs * 0.05);
     x.strokeStyle = 'rgba(0,0,0,.55)';
     x.strokeText(art.text, 0, 0);
     x.fillStyle = art.color || '#fff';
     x.fillText(art.text, 0, 0);
     x.restore();
+  }
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
