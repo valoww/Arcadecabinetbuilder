@@ -74,6 +74,17 @@
   #pdfModal .mrow { display: flex; gap: 8px; margin-top: 12px; }
   #pdfModal .mrow button { flex: 1; }
   #pdfFound { font-size: 10.5px; }
+  #drawModal { display:none; position:fixed; inset:0; background:rgba(2,6,16,0.85); z-index:60; align-items:center; justify-content:center; }
+  #drawModal.on { display:flex; }
+  .dmBox { background:#0f1522; border:1px solid #26324a; border-radius:14px; padding:14px 16px 12px; width:min(1060px,96vw); max-height:96vh; overflow:auto; }
+  .dmBar { display:flex; align-items:center; gap:10px; margin-bottom:8px; flex-wrap:wrap; }
+  .dmBar b { color:#e2e8f0; font-size:14px; }
+  .dmHint { font-size:11.5px; color:#8fa0b8; flex:1; }
+  #dmClose { margin-left:auto; }
+  #dmCanvas { border:1px solid #26324a; border-radius:8px; cursor:crosshair; display:block; background:#0b0f17; }
+  .dmFoot { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  #dmInfo { flex:1; font-size:12px; color:#8fa0b8; min-width:180px; }
+  #dmCoord { font-size:12px; color:#fbbf24; min-width:200px; text-align:right; }
 </style>
 </head>
 <body>
@@ -102,6 +113,19 @@
       </fieldset>
 
       <fieldset>
+        <legend>Modèle de borne</legend>
+        <select id="selModel" class="full">
+          <option value="mame">MAME Classique (US)</option>
+          <option value="jeutel">Jeutel (France)</option>
+          <option value="vewlix">Vewlix (Japon)</option>
+          <option value="lowboy">Lowboy</option>
+          <option value="bartop">Bartop / Comptoir</option>
+          <option value="custom">Perso — profil dessiné</option>
+        </select>
+        <button class="ghost full" id="btnDraw">✏️ Dessiner le profil (flanc)</button>
+      </fieldset>
+
+      <fieldset>
         <legend>Caisson &amp; structure</legend>
         <div class="row">
           <div><label>Hauteur totale (mm)</label><input type="number" id="inH" min="350" max="2200" step="10"></div>
@@ -122,7 +146,7 @@
           <div><label>Inclinaison panel (°)</label><input type="number" id="inPanT" min="0" max="20" step="1"></div>
         </div>
         <div class="row">
-          <div><label>Inclinaison fronton (°)</label><input type="number" id="inMrqT" min="0" max="25" step="1"></div>
+          <div><label>Inclinaison fronton (°)</label><input type="number" id="inMrqT" min="-30" max="25" step="1"></div>
           <div><label>Finition caisson</label>
             <select id="selMat">
               <option value="noirMat">Noir mat</option>
@@ -282,6 +306,8 @@
           <button id="btnHome" title="Recadrer la vue">🏠 Vue</button>
           <button id="btnNight3d" title="Mode jour / nuit">🌙 Nuit</button>
           <button id="btnDims3d" title="Afficher / masquer les cotes">📏 Cotes</button>
+          <button id="btnWire" title="Vue fil de fer (CAO)">🕸 Fil</button>
+          <button id="btnGrid" title="Grille au sol">▦ Grille</button>
         </div>
       </div>
       <div id="planWrap"><canvas id="planCv"></canvas></div>
@@ -303,6 +329,25 @@
     <div class="mrow">
       <button id="pdfApply">✔ Appliquer et générer la borne</button>
       <button class="ghost" id="pdfCancel">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<div id="drawModal">
+  <div class="dmBox">
+    <div class="dmBar">
+      <b>✏️ Dessin du profil — flanc de la borne (mm réels)</b>
+      <span class="dmHint">Glisser un point = déplacer · double-clic sur un bord = ajouter un point · Alt+clic sur un point = supprimer · points orange = pièces structurantes</span>
+      <button class="ghost" id="dmClose">✕</button>
+    </div>
+    <canvas id="dmCanvas"></canvas>
+    <div class="dmFoot">
+      <span id="dmInfo"></span>
+      <span id="dmCoord"></span>
+      <button class="ghost" id="dmBlank">◻ Partir d'un rectangle</button>
+      <button class="ghost" id="dmReset">↺ Revenir au profil actuel</button>
+      <button class="ghost" id="dmCancel">Annuler</button>
+      <button id="dmApply">✔ Appliquer à la borne</button>
     </div>
   </div>
 </div>
@@ -332,9 +377,12 @@ function fmtLabel(f) { return f === '43' ? '4:3' : (f === '1610' ? '16:10' : '16
 function computeGeo(S) {
   const H = +S.H, Wi = +S.Wi, D = +S.D, T = +S.T;
   S = { ...S, H, Wi, D, T };
+  if (S.model === 'custom' && S.customProfile && S.customProfile.pts && S.customProfile.pts.length > 3) {
+    return computeGeoCustom(S, Wi, T);
+  }
   const sc = screenMm(S.screenIn, S.screenFmt);
   const small = H < 720;
-  let panelY = clamp(H * (small ? 0.42 : 0.55), 120, 1000);
+  let panelY = clamp(H * (S.panelRatio || (small ? 0.42 : 0.55)), 120, 1000);
   let marqueeH = clamp(H * 0.13, 60, 260);
   let cutW = Math.min(sc.w, Wi - 90);
   let cutH = cutW * sc.h / sc.w;
@@ -381,14 +429,66 @@ function computeGeo(S) {
     [cpRearZ, panelY], [bezZ0, bezY0], [bezZ1, bezY1], [mrqZ0, marqY0],
     [mrqZ1, H], [D - bi, H], [D, H - bi], [D, 0]
   ];
-  const profile = [prof[0]];
-  for (let i = 1; i < prof.length; i++) {
-    const a = profile[profile.length - 1];
-    if (Math.hypot(prof[i][0] - a[0], prof[i][1] - a[1]) > 1) profile.push(prof[i]);
-  }
+  const dd = dedupProfile(prof);
+  const RI = rolesFromMap(dd.idxMap, GEO_ROLE_RAW);
   return { H, Wi, D, T, sc, cutW, cutH, bH, bezLen, bezPad, cy, panelY, marqY0, bezY0, bezY1,
     cpRearZ, cpFrontZ, cpFrontY, cpLen, frontTopY, bezZ0, bezZ1, mrqZ0, mrqZ1,
-    bi, marqLen, shelfD, backH, topD, slopeLen, profile, ovW: Wi + 2 * T };
+    bi, marqLen, shelfD, backH, topD, slopeLen, profile: dd.pts, RI, ovW: Wi + 2 * T };
+}
+const GEO_ROLE_RAW = { start: 0, frontTop: 1, cpFront: 3, panelRear: 4, bezBot: 5, bezTop: 6, marqBot: 7, marqTop: 8, topRear: 9, backTopRear: 10, backBot: 11 };
+const GEO_ROLES = ['start', 'frontTop', 'cpFront', 'panelRear', 'bezBot', 'bezTop', 'marqBot', 'marqTop', 'topRear', 'backTopRear', 'backBot'];
+function dedupProfile(prof) {
+  const pts = [prof[0]], idxMap = [0];
+  for (let i = 1; i < prof.length; i++) {
+    const a = pts[pts.length - 1];
+    if (Math.hypot(prof[i][0] - a[0], prof[i][1] - a[1]) > 1) { pts.push(prof[i]); idxMap.push(i); }
+  }
+  return { pts, idxMap };
+}
+function rolesFromMap(idxMap, rawIdx) {
+  const RI = {};
+  Object.keys(rawIdx).forEach(k => {
+    const j = idxMap.indexOf(rawIdx[k]);
+    RI[k] = j >= 0 ? j : GEO_ROLES.indexOf(k);
+  });
+  return RI;
+}
+function computeGeoCustom(S, Wi, T) {
+  const pts = S.customProfile.pts;
+  const prof = pts.map(p => [+p.z || 0, +p.y || 0]);
+  prof[0] = [0, 0];
+  const role = {};
+  pts.forEach((p, i) => { if (p.role && role[p.role] === undefined) role[p.role] = i; });
+  const RI = {};
+  GEO_ROLES.forEach((k, i) => { RI[k] = role[k] !== undefined ? role[k] : Math.min(i, prof.length - 1); });
+  const get = k => prof[RI[k]];
+  const H = Math.max(300, ...prof.map(p => p[1]));
+  const D = Math.max(200, ...prof.map(p => p[0]));
+  const sc = screenMm(S.screenIn, S.screenFmt);
+  const p1 = get('frontTop'), p2 = get('cpFront'), p3 = get('panelRear'), p4 = get('bezBot'),
+        p5 = get('bezTop'), p6 = get('marqBot'), p7 = get('marqTop'), p8 = get('topRear'), p9 = get('backTopRear');
+  const cpRearZ = p3[0], cpFrontZ = p2[0], cpFrontY = p2[1], panelY = p3[1];
+  const cpLen = Math.max(60, Math.hypot(cpRearZ - cpFrontZ, panelY - cpFrontY));
+  const frontTopY = p1[1];
+  const bezZ0 = p4[0], bezY0 = p4[1], bezZ1 = p5[0], bezY1 = p5[1];
+  const bezA = Math.atan2(bezY1 - bezY0, bezZ1 - bezZ0);
+  const bezLen = Math.max(80, Math.hypot(bezZ1 - bezZ0, bezY1 - bezY0));
+  const mrqZ0 = p6[0], marqY0 = p6[1], mrqZ1 = p7[0];
+  const marqLen = Math.max(40, Math.hypot(mrqZ1 - mrqZ0, p7[1] - marqY0));
+  const bi = Math.max(10, D - p8[0]);
+  let cutW = Math.min(sc.w, Wi - 90);
+  let cutH = cutW * sc.h / sc.w;
+  const cutLen = cutH / Math.max(0.2, Math.sin(Math.abs(bezA)));
+  if (cutLen > bezLen - 40) { const k = (bezLen - 40) / cutLen; cutW *= k; cutH *= k; }
+  cutW = Math.min(cutW, Wi - 90);
+  const shelfD = Math.max(60, (-bezZ0 - T * Math.sin(bezA) - 15) - (-(D - T)));
+  const backH = Math.max(140, p9[1] - T * 1.4142);
+  const topD = Math.max(12, p8[0] - mrqZ1);
+  const slopeLen = Math.max(12, Math.hypot(p9[0] - p8[0], p8[1] - p9[1]));
+  const cy = (bezY0 + bezY1) / 2;
+  return { H, Wi, D, T, sc, cutW, cutH, bH: bezY1 - bezY0, bezLen, bezPad: 0, cy, panelY, marqY0,
+    bezY0, bezY1, cpRearZ, cpFrontZ, cpFrontY, cpLen, frontTopY, bezZ0, bezZ1, mrqZ0, mrqZ1,
+    bi, marqLen, shelfD, backH, topD, slopeLen, profile: prof, RI, ovW: Wi + 2 * T };
 }
 
 function layoutPlayer(kind) {
@@ -631,6 +731,18 @@ const PRESETS = {
     mat: 'boisBrut', cabColor: '#c9a469', tmolding: '#111827', screenIn: '24', screenFmt: '169',
     players: '1', layout: 'sanwa6', coinDoor: true }
 };
+const MODELS = {
+  mame: { H: 1700, Wi: 560, D: 650, T: '18', screenTilt: 10, panelTilt: 6, marqueeTilt: 12,
+    mat: 'noirMat', cabColor: '#7c1d6f', tmolding: '#ff2d55', screenIn: '22', screenFmt: '43' },
+  jeutel: { H: 1750, Wi: 570, D: 680, T: '18', screenTilt: 6, panelTilt: 5, marqueeTilt: -14,
+    mat: 'noirMat', cabColor: '#0f172a', tmolding: '#f59e0b', screenIn: '22', screenFmt: '43' },
+  vewlix: { H: 1560, Wi: 620, D: 720, T: '18', screenTilt: 15, panelTilt: 8, marqueeTilt: 6,
+    mat: 'blanc', cabColor: '#f1f5f9', tmolding: '#0ea5e9', screenIn: '27', screenFmt: '169' },
+  lowboy: { H: 1250, Wi: 620, D: 700, T: '18', screenTilt: 18, panelTilt: 9, marqueeTilt: 10, panelRatio: 0.66,
+    mat: 'boisBrut', cabColor: '#c9a469', tmolding: '#111827', screenIn: '24', screenFmt: '169' },
+  bartop: { H: 650, Wi: 520, D: 480, T: '16', screenTilt: 12, panelTilt: 7, marqueeTilt: 14,
+    mat: 'noirMat', cabColor: '#111827', tmolding: '#38bdf8', screenIn: '19', screenFmt: '43' }
+};
 const DEF = {
   H: 1700, Wi: 560, D: 650, T: '18', screenTilt: 10, panelTilt: 6, marqueeTilt: 12,
   mat: 'noirMat', cabColor: '#7c1d6f', tmolding: '#ff2d55',
@@ -638,6 +750,7 @@ const DEF = {
   joy1: '#e11d48', joy2: '#38bdf8', btn1: '#e11d48', btn2: '#38bdf8',
   led: true, coinDoor: true, night: false, showDims: true, showHoles: true,
   panelCustom: null,
+  model: 'mame', customProfile: null, wire: false, grid: true,
   art: {
     marquee: { mode: 'text',  text: 'ARCADE',   color: '#ffffff', bg: '#7c1d6f', img: '' },
     side:    { mode: 'text',  text: 'SIDE ART', color: '#f43f5e', bg: '#0b0f19', img: '' },
@@ -754,6 +867,24 @@ document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
   toast('Preset appliqué : ' + b.textContent);
 });
 
+/* modèles de bornes */
+S_('selModel').onchange = () => {
+  const v = S_('selModel').value;
+  if (v === 'custom') {
+    if (!S.customProfile) { toast("Dessine d'abord un profil avec le bouton Dessiner", true); S_('selModel').value = S.model; return; }
+    S.model = 'custom';
+    toast('Profil perso activé — la silhouette 3D et les plans suivent ton dessin');
+  } else {
+    S.model = v;
+    const m = MODELS[v];
+    ['H', 'Wi', 'D', 'T', 'screenTilt', 'panelTilt', 'marqueeTilt', 'mat', 'cabColor', 'tmolding', 'screenIn', 'screenFmt'].forEach(k => { if (m[k] !== undefined) S[k] = m[k]; });
+    if (m.panelRatio) S.panelRatio = m.panelRatio; else delete S.panelRatio;
+    toast('Modèle appliqué : ' + v.toUpperCase());
+  }
+  syncUI(); refresh(); snapshot();
+};
+S_('btnDraw').onclick = () => dmOpen();
+
 /* undo / redo */
 S_('undoBtn').onclick = () => restore(-1);
 S_('redoBtn').onclick = () => restore(1);
@@ -766,6 +897,7 @@ window.addEventListener('keydown', e => {
 
 /* ---------- synchro UI ---------- */
 function syncUI() {
+  S_('selModel').value = S.model;
   S_('inH').value = S.H; S_('inWi').value = S.Wi; S_('inD').value = S.D; S_('inT').value = S.T;
   S_('inScrT').value = S.screenTilt; S_('inPanT').value = S.panelTilt; S_('inMrqT').value = S.marqueeTilt;
   S_('selMat').value = S.mat; S_('inCabColor').value = S.cabColor; S_('inTmold').value = S.tmolding;
@@ -823,6 +955,19 @@ const ground = new THREE.Mesh(
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
+const grid3d = new THREE.GridHelper(8000, 80, 0x5a6b85, 0x39465c);
+grid3d.position.y = 0.6;
+grid3d.visible = S.grid !== false;
+scene.add(grid3d);
+function applyWire() {
+  if (!cab) return;
+  cab.traverse(o => {
+    if (!o.material) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.wireframe = !!S.wire; });
+  });
+  const b = S_('btnWire');
+  if (b) b.style.opacity = S.wire ? '1' : '0.6';
+}
 
 function resize3D() {
   const w = container.clientWidth, h = container.clientHeight;
@@ -1016,12 +1161,12 @@ function build3D() {
 
   /* panneaux structurels */
   const bottom = board(g.Wi, g.T, g.D, cm); bottom.position.set(0, g.T / 2, -g.D / 2);
-  const top = board(g.Wi, g.T, g.topD, cm); top.position.set(0, g.H - g.T / 2, -(g.mrqZ1 + g.topD / 2));
-  const slope = board(g.Wi, g.T, g.slopeLen, cm);
-  const slA = Math.atan2(-g.bi, g.bi);
-  slope.rotation.x = slA - Math.PI / 2;
+  const s8 = g.profile[g.RI.topRear], s9 = g.profile[g.RI.backTopRear];
+  const top = board(g.Wi, g.T, g.topD, cm); top.position.set(0, s8[1] - g.T / 2, -(g.mrqZ1 + g.topD / 2));
+  const slope = board(g.Wi, Math.max(12, g.slopeLen - g.T), g.T, cm);
+  slope.rotation.x = Math.atan2(s9[1] - s8[1], s9[0] - s8[0]) - Math.PI / 2;
   const slz = [0, -Math.sin(slope.rotation.x), Math.cos(slope.rotation.x)];
-  slope.position.set(0, g.H - g.bi / 2 - g.T / 2 * slz[1], -(g.D - g.bi / 2) - g.T / 2 * slz[2]);
+  slope.position.set(0, (s8[1] + s9[1]) / 2 - g.T / 2 * slz[1], -((s8[0] + s9[0]) / 2) - g.T / 2 * slz[2]);
   const back = board(g.Wi, g.backH, g.T, cm); back.position.set(0, g.backH / 2, -g.D + g.T / 2);
   const front = board(g.Wi, g.cpFrontY, g.T, cm); front.position.set(0, g.cpFrontY / 2, -g.T / 2);
   const shelf = board(g.Wi, g.T, g.shelfD, cm);
@@ -1189,8 +1334,8 @@ function build3D() {
     gr.add(b);
     return gr;
   };
-  const f1 = chordBoard(g.profile[3], g.profile[4], dark);
-  const f2 = chordBoard(g.profile[5], g.profile[6], dark);
+  const f1 = chordBoard(g.profile[g.RI.panelRear], g.profile[g.RI.bezBot], dark);
+  const f2 = chordBoard(g.profile[g.RI.bezTop], g.profile[g.RI.marqBot], dark);
   if (f1) cab.add(f1);
   if (f2) cab.add(f2);
 
@@ -1205,6 +1350,7 @@ function build3D() {
   R3.dims = dims;
 
   applyMood();
+  applyWire();
 }
 
 function applyMood() {
@@ -1302,6 +1448,176 @@ function updateRecap() {
   S_('recapArea').textContent = 'Aire totale de panneaux ≈ ' + area.toFixed(2) + ' m² (MDF ' + S.T + ' mm)';
 }
 
+/* ---------- éditeur de profil (dessin) ---------- */
+const DM = { pts: [], drag: -1, hover: -1, s: 1, ox: 0, oy: 0 };
+const DM_ROLE_TXT = { start: 'origine', frontTop: 'haut façade', cpFront: 'haut panel (avant)',
+  panelRear: 'panel (arrière)', bezBot: 'bezel (bas)', bezTop: 'bezel (haut)',
+  marqBot: 'fronton (bas)', marqTop: 'fronton (haut)', topRear: 'toit (arrière)',
+  backTopRear: 'pente (haut arrière)', backBot: 'dos (bas)' };
+function dmOpen() {
+  if (!GEO) { toast('Attends le chargement de la 3D', true); return; }
+  S_('drawModal').classList.add('on');
+  dmLoad();
+}
+function dmLoad() {
+  let src;
+  if (S.model === 'custom' && S.customProfile) src = S.customProfile.pts;
+  else src = GEO.profile.map((p, i) => ({ z: p[0], y: p[1], role: GEO_ROLES[i] || '' }));
+  DM.pts = JSON.parse(JSON.stringify(src));
+  dmFit(); dmDraw();
+}
+function dmBlank() {
+  const H = 1600, D = 700;
+  const f = t => Math.round(t);
+  DM.pts = [
+    { z: 0, y: 0, role: 'start' },
+    { z: 0, y: f(H * 0.5), role: 'frontTop' },
+    { z: 0, y: f(H * 0.55), role: 'cpFront' },
+    { z: f(D * 0.6), y: f(H * 0.55), role: 'panelRear' },
+    { z: f(D * 0.66), y: f(H * 0.58), role: 'bezBot' },
+    { z: f(D * 0.78), y: f(H * 0.84), role: 'bezTop' },
+    { z: f(D * 0.8), y: f(H * 0.86), role: 'marqBot' },
+    { z: f(D * 0.86), y: H, role: 'marqTop' },
+    { z: f(D * 0.94), y: H, role: 'topRear' },
+    { z: D, y: f(H * 0.92), role: 'backTopRear' },
+    { z: D, y: 0, role: 'backBot' }
+  ];
+  dmFit(); dmDraw();
+}
+function dmFit() {
+  const cv = S_('dmCanvas');
+  const w = Math.max(600, cv.parentElement.clientWidth - 36);
+  cv.width = w; cv.height = 520;
+  cv.style.width = w + 'px'; cv.style.height = '520px';
+  let zMin = 0, zMax = 100, yMin = 0, yMax = 100;
+  if (DM.pts.length) {
+    zMin = Math.min(...DM.pts.map(p => p.z)); zMax = Math.max(...DM.pts.map(p => p.z));
+    yMin = Math.min(...DM.pts.map(p => p.y)); yMax = Math.max(...DM.pts.map(p => p.y));
+    if (zMax - zMin < 50) zMax = zMin + 50;
+    if (yMax - yMin < 50) yMax = yMin + 50;
+  }
+  const pad = 70;
+  DM.s = Math.min((w - 2 * pad) / (zMax - zMin), (520 - 2 * pad) / (yMax - yMin));
+  DM.ox = pad - zMin * DM.s + ((w - 2 * pad) - (zMax - zMin) * DM.s) / 2;
+  DM.oy = 520 - pad + yMin * DM.s - ((520 - 2 * pad) - (yMax - yMin) * DM.s) / 2;
+}
+const dmX = z => DM.ox + z * DM.s;
+const dmY = y => DM.oy - y * DM.s;
+const dmZ = px => (px - DM.ox) / DM.s;
+const dmHm = py => (DM.oy - py) / DM.s;
+function dmDraw() {
+  const cv = S_('dmCanvas'), ctx = cv.getContext('2d');
+  ctx.fillStyle = '#0b0f17'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const step = 50;
+  ctx.strokeStyle = '#1c2536'; ctx.lineWidth = 1;
+  for (let z = Math.floor(dmZ(0) / step) * step; z <= dmZ(cv.width); z += step) {
+    ctx.beginPath(); ctx.moveTo(dmX(z), 0); ctx.lineTo(dmX(z), cv.height); ctx.stroke();
+  }
+  for (let y = Math.floor(dmHm(cv.height) / step) * step; y <= dmHm(0); y += step) {
+    ctx.beginPath(); ctx.moveTo(0, dmY(y)); ctx.lineTo(cv.width, dmY(y)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(dmX(0), dmY(0)); ctx.lineTo(cv.width - 10, dmY(0));
+  ctx.moveTo(dmX(0), dmY(0)); ctx.lineTo(dmX(0), 10); ctx.stroke();
+  ctx.fillStyle = '#64748b'; ctx.font = '11px Inter, Arial, sans-serif';
+  ctx.fillText('z (profondeur, mm)', cv.width - 130, dmY(0) - 8);
+  ctx.fillText('y (hauteur, mm)', dmX(0) + 8, 16);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(56,189,248,0.08)';
+  ctx.beginPath();
+  DM.pts.forEach((p, i) => i ? ctx.lineTo(dmX(p.z), dmY(p.y)) : ctx.moveTo(dmX(p.z), dmY(p.y)));
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  DM.pts.forEach((p, i) => {
+    const anch = !!p.role;
+    ctx.beginPath(); ctx.arc(dmX(p.z), dmY(p.y), anch ? 7 : 5, 0, Math.PI * 2);
+    ctx.fillStyle = i === DM.drag ? '#fbbf24' : i === DM.hover ? '#f59e0b' : anch ? '#f97316' : '#e2e8f0';
+    ctx.fill();
+    ctx.strokeStyle = '#0b0f17'; ctx.lineWidth = 2; ctx.stroke();
+  });
+  ctx.font = '11px Inter, Arial, sans-serif'; ctx.fillStyle = '#fdba74'; ctx.textAlign = 'left';
+  DM.pts.forEach(p => { if (p.role && DM_ROLE_TXT[p.role]) ctx.fillText(DM_ROLE_TXT[p.role], dmX(p.z) + 10, dmY(p.y) - 8); });
+  S_('dmInfo').textContent = DM.pts.length + ' points — ce contour devient tes 2 flancs et pilote toute la borne (3D + plans)';
+}
+function dmPt(ev) {
+  const cv = S_('dmCanvas'), r = cv.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * (cv.width / r.width), y: (ev.clientY - r.top) * (cv.height / r.height) };
+}
+function dmNear(px, py) {
+  let best = -1, bd = 14 * 14;
+  DM.pts.forEach((p, i) => {
+    const d = (dmX(p.z) - px) * (dmX(p.z) - px) + (dmY(p.y) - py) * (dmY(p.y) - py);
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
+const dmSnap = v => Math.round(v / 5) * 5;
+function bindDraw() {
+  const cv = S_('dmCanvas');
+  cv.addEventListener('mousedown', ev => {
+    const q = dmPt(ev);
+    const i = dmNear(q.x, q.y);
+    if (i < 0) return;
+    if (ev.altKey) {
+      if (DM.pts[i].role) { toast('Point structurant : il ne peut pas être supprimé'); return; }
+      if (DM.pts.length <= 5) { toast('Minimum 5 points', true); return; }
+      DM.pts.splice(i, 1); dmDraw(); return;
+    }
+    DM.drag = i; dmDraw();
+  });
+  cv.addEventListener('mousemove', ev => {
+    const q = dmPt(ev);
+    if (DM.drag >= 0) {
+      const p = DM.pts[DM.drag];
+      if (p.role === 'start') { p.z = 0; p.y = Math.max(0, dmSnap(dmHm(q.y))); }
+      else if (p.role === 'backBot') { p.z = Math.max(0, dmSnap(dmZ(q.x))); p.y = 0; }
+      else if (p.role === 'frontTop' || p.role === 'cpFront') { p.z = 0; p.y = Math.max(0, dmSnap(dmHm(q.y))); }
+      else { p.z = Math.max(0, dmSnap(dmZ(q.x))); p.y = Math.max(0, dmSnap(dmHm(q.y))); }
+      dmDraw();
+      S_('dmCoord').textContent = 'point ' + (DM.drag + 1) + ' : z ' + p.z + ' mm · y ' + p.y + ' mm';
+      return;
+    }
+    const h = dmNear(q.x, q.y);
+    if (h !== DM.hover) { DM.hover = h; dmDraw(); }
+    if (h >= 0) {
+      const p = DM.pts[h];
+      S_('dmCoord').textContent = (p.role ? DM_ROLE_TXT[p.role] : 'point ' + (h + 1)) + ' : z ' + p.z + ' mm · y ' + p.y + ' mm' + (p.role ? '' : ' — Alt+clic = supprimer');
+    } else S_('dmCoord').textContent = '';
+  });
+  window.addEventListener('mouseup', () => { if (DM.drag >= 0) { DM.drag = -1; dmDraw(); } });
+  cv.addEventListener('dblclick', ev => {
+    const q = dmPt(ev);
+    let seg = -1, bd = 11 * 11;
+    for (let i = 0; i < DM.pts.length; i++) {
+      const a = DM.pts[i], b = DM.pts[(i + 1) % DM.pts.length];
+      const ax = dmX(a.z), ay = dmY(a.y), bx = dmX(b.z), by = dmY(b.y);
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      if (!L2) continue;
+      let t = ((q.x - ax) * dx + (q.y - ay) * dy) / L2;
+      t = Math.max(0.02, Math.min(0.98, t));
+      const d = (ax + t * dx - q.x) * (ax + t * dx - q.x) + (ay + t * dy - q.y) * (ay + t * dy - q.y);
+      if (d < bd) { bd = d; seg = i; }
+    }
+    if (seg >= 0) {
+      const a = DM.pts[seg], b = DM.pts[(seg + 1) % DM.pts.length];
+      DM.pts.splice(seg + 1, 0, { z: dmSnap((a.z + b.z) / 2), y: dmSnap((a.y + b.y) / 2), role: '' });
+      DM.drag = seg + 1;
+      dmDraw();
+    }
+  });
+  S_('dmClose').onclick = S_('dmCancel').onclick = () => S_('drawModal').classList.remove('on');
+  S_('dmReset').onclick = () => dmLoad();
+  S_('dmBlank').onclick = () => dmBlank();
+  S_('dmApply').onclick = () => {
+    if (DM.pts.length < 5) { toast('Trop peu de points', true); return; }
+    S.customProfile = { pts: JSON.parse(JSON.stringify(DM.pts)) };
+    S.model = 'custom';
+    S_('selModel').value = 'custom';
+    S_('drawModal').classList.remove('on');
+    syncUI(); refresh(); snapshot();
+    toast('Profil perso appliqué — flanc, 3D et plans régénérés');
+  };
+}
+bindDraw();
+
 /* ---------- modes & overlay 3D ---------- */
 function setMode(m) {
   mode = m;
@@ -1315,6 +1631,8 @@ S_('mode3d').onclick = () => setMode('3d');
 S_('modePlan').onclick = () => setMode('plan');
 S_('btnNight3d').onclick = () => { S.night = !S.night; S_('chkNight').checked = S.night; applyMood(); snapshot(); };
 S_('btnDims3d').onclick = () => { S.showDims = !S.showDims; S_('chkDims').checked = S.showDims; if (R3.dims) R3.dims.visible = S.showDims; snapshot(); };
+S_('btnWire').onclick = () => { S.wire = !S.wire; applyWire(); snapshot(); };
+S_('btnGrid').onclick = () => { S.grid = !S.grid; grid3d.visible = S.grid; S_('btnGrid').style.opacity = S.grid ? '1' : '0.6'; snapshot(); };
 
 /* ---------- rafraîchissement global ---------- */
 let rafPend = false, camInit = false;
@@ -1578,6 +1896,7 @@ S_('pdfApply').onclick = () => {
   S.Wi = clamp(+S_('pdfWi').value || S.Wi, 300, 1200);
   S.T = S_('pdfT').value;
   S.screenIn = String(clamp(+S_('pdfScr').value || +S.screenIn, 13, 40));
+  if (S.model === 'custom') { S.model = 'mame'; S_('selModel').value = 'mame'; }
   S_('pdfModal').classList.remove('on');
   syncUI();
   refresh();
@@ -1591,6 +1910,24 @@ syncUI();
 snapshot();
 refresh();
 setMode('3d');
+</script>
+<script>
+(function () {
+  var b = document.createElement('div');
+  b.id = 'errBox';
+  b.style.cssText = 'display:none;position:fixed;left:0;right:0;bottom:0;z-index:99;background:#b91c1c;color:#fff;font:12.5px Inter,sans-serif;padding:8px 14px;white-space:pre-wrap;';
+  document.body.appendChild(b);
+  window.addEventListener('error', function (e) {
+    b.style.display = 'block';
+    b.textContent = 'ERREUR : ' + e.message + ' (ligne ' + e.lineno + ')';
+  });
+  setTimeout(function () {
+    if (!document.querySelector('#view3d canvas')) {
+      b.style.display = 'block';
+      b.textContent = 'La 3D ne demarre pas — verifie ta connexion internet (CDN Three.js).';
+    }
+  }, 5000);
+})();
 </script>
 </body>
 </html>
