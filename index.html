@@ -273,7 +273,7 @@
           <div style="flex:2;"><label style="margin:0;">Zoom plan <span id="zoomVal" style="color:var(--txt);font-weight:700;">ajusté</span></label><input type="range" id="zoomRange" min="10" max="300" value="100" step="5"></div>
           <div style="flex:0 0 30px;"><button class="ghost" id="zoomIn" style="margin:0;padding:6px 8px;">＋</button></div>
         </div>
-        <button class="ghost full" id="zoomFit">␢ Ajuster à l'écran</button>
+        <button class="ghost full" id="zoomFit">⤢ Ajuster à l'écran</button>
         <div class="info" id="pxInfo"></div>
       </fieldset>
 
@@ -360,7 +360,7 @@
       <label class="dmLbl">Opacité <input type="range" id="dmImgAlpha" min="5" max="90" value="35"></label>
       <label class="dmLbl">Échelle <input type="range" id="dmImgScale" min="20" max="300" value="100"></label>
       <button class="ghost" id="dmImgDel">🗑 Retirer</button>
-    </div>    
+    </div>
     <canvas id="dmCanvas"></canvas>
     <div class="dmFoot">
       <span id="dmInfo"></span>
@@ -737,7 +737,8 @@ function marksToDXF(pl) {
   return '0\nSECTION\n2\nENTITIES\n' + E.join('\n') + '\n0\nENDSEC\n0\nEOF\n';
 }
 /*PURE-END*/
-  /* ---------- état & presets ---------- */
+
+/* ---------- état & presets ---------- */
 const S_ = id => document.getElementById(id);
 const PRESETS = {
   upright80: { H: 1700, Wi: 560, D: 650, T: '18', screenTilt: 10, panelTilt: 6, marqueeTilt: 12,
@@ -982,47 +983,67 @@ grid3d.position.y = 0.6;
 grid3d.visible = S.grid !== false;
 scene.add(grid3d);
 function makeDemoHuman(shirt) {
-  const skin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.65 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.8 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.6 });
+  const hairM = new THREE.MeshStandardMaterial({ color: 0x241a12, roughness: 0.85 });
   const top = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.7 });
-  const jean = new THREE.MeshStandardMaterial({ color: 0x2e3a4d, roughness: 0.75 });
-  const shoe = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.8 });
+  const jean = new THREE.MeshStandardMaterial({ color: 0x33415c, roughness: 0.8 });
+  const shoe = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.7 });
+  const sole = new THREE.MeshStandardMaterial({ color: 0xdedbd4, roughness: 0.9 });
+  const eyeM = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.4 });
   const h = new THREE.Group();
-  const legG = new THREE.CylinderGeometry(62, 72, 820, 12);
-  [-95, 95].forEach(x => {
-    const leg = new THREE.Mesh(legG, jean);
-    leg.position.set(x, 410, 0);
+  [-1, 1].forEach(s => {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(58, 700, 6, 14), jean);
+    leg.position.set(s * 90, 430, 0);
     leg.castShadow = true;
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(110, 60, 240), shoe);
-    foot.position.set(x, 30, -60);
-    foot.castShadow = true;
-    h.add(leg, foot);
+    const ft = new THREE.Mesh(new THREE.BoxGeometry(105, 55, 235), shoe);
+    ft.position.set(s * 90, 30, -70);
+    ft.castShadow = true;
+    const sl = new THREE.Mesh(new THREE.BoxGeometry(112, 16, 240), sole);
+    sl.position.set(s * 90, 8, -70);
+    h.add(leg, ft, sl);
   });
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(380, 560, 230), top);
-  torso.position.y = 1100;
+  const pelv = new THREE.Mesh(new THREE.SphereGeometry(118, 16, 12), jean);
+  pelv.position.y = 870;
+  pelv.scale.set(1.15, 0.72, 0.9);
+  h.add(pelv);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(185, 128, 520, 22, 1), top);
+  torso.position.y = 1140;
   torso.castShadow = true;
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(40, 45, 60, 10), skin);
-  neck.position.y = 1400;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(105, 20, 16), skin);
-  head.position.y = 1510;
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(150, 20, 14), top);
+  chest.position.y = 1335;
+  chest.scale.set(1.25, 0.55, 0.85);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(38, 44, 70, 12), skin);
+  neck.position.y = 1445;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(100, 22, 18), skin);
+  head.position.y = 1555;
+  head.scale.set(0.94, 1.12, 1.02);
   head.castShadow = true;
-  const hr = new THREE.Mesh(new THREE.SphereGeometry(108, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), hair);
-  hr.position.y = 1520;
-  h.add(torso, neck, head, hr);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(104, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hairM);
+  hair.position.y = 1557;
+  hair.scale.set(0.97, 1.05, 1.05);
+  const frg = new THREE.Mesh(new THREE.BoxGeometry(150, 42, 40), hairM);
+  frg.position.set(0, 1598, -86);
+  const eL = new THREE.Mesh(new THREE.SphereGeometry(9, 8, 8), eyeM);
+  eL.position.set(-34, 1572, -86);
+  const eR = eL.clone();
+  eR.position.x = 34;
+  h.add(torso, chest, neck, head, hair, frg, eL, eR);
   [-1, 1].forEach(s => {
     const sh = new THREE.Group();
-    sh.position.set(s * 215, 1290, 0);
-    const up = new THREE.Mesh(new THREE.CylinderGeometry(42, 38, 330, 10), top);
-    up.position.y = -165;
+    sh.position.set(s * 205, 1335, 0);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(58, 14, 12), top);
+    const up = new THREE.Mesh(new THREE.CapsuleGeometry(40, 240, 6, 12), top);
+    up.position.y = -160;
     up.castShadow = true;
     const el = new THREE.Group();
-    el.position.y = -330;
-    const fo = new THREE.Mesh(new THREE.CylinderGeometry(36, 32, 320, 10), skin);
-    fo.position.y = -160;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(45, 14, 12), skin);
-    hand.position.y = -330;
+    el.position.y = -320;
+    const fo = new THREE.Mesh(new THREE.CapsuleGeometry(33, 240, 6, 12), skin);
+    fo.position.y = -150;
+    fo.castShadow = true;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(46, 14, 12), skin);
+    hand.position.y = -315;
     el.add(fo, hand);
-    sh.add(up, el);
+    sh.add(cap, up, el);
     sh.rotation.x = 0.85;
     el.rotation.x = 0.5;
     sh.userData.base = 0.85;
@@ -1122,26 +1143,81 @@ function screenTexture(g) {
   const c = document.createElement('canvas');
   c.width = W; c.height = Hh;
   const x = c.getContext('2d');
-  const gr = x.createRadialGradient(W / 2, Hh / 2, 40, W / 2, Hh / 2, W * 0.7);
-  gr.addColorStop(0, '#1e3a8a');
-  gr.addColorStop(0.6, '#0b1026');
-  gr.addColorStop(1, '#04060f');
+  const gr = x.createLinearGradient(0, 0, 0, Hh);
+  gr.addColorStop(0, '#0a1440');
+  gr.addColorStop(0.5, '#16337f');
+  gr.addColorStop(0.74, '#2f5d33');
+  gr.addColorStop(1, '#1c3a1e');
   x.fillStyle = gr;
   x.fillRect(0, 0, W, Hh);
-  const cols = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#38bdf8', '#a78bfa'];
-  const bw = W / cols.length;
-  cols.forEach((col, i) => { x.fillStyle = col; x.globalAlpha = 0.16; x.fillRect(i * bw, 0, bw, Hh); });
-  x.globalAlpha = 1;
+  x.fillStyle = 'rgba(255,220,120,0.22)';
+  x.beginPath();
+  x.arc(W * 0.5, Hh * 0.42, Hh * 0.2, 0, Math.PI * 2);
+  x.fill();
+  const fy = Hh * 0.76;
+  x.fillStyle = '#2c4a26';
+  x.fillRect(0, fy, W, Hh - fy);
+  x.strokeStyle = 'rgba(255,255,255,0.07)';
+  x.lineWidth = 1;
+  for (let i = -6; i <= 6; i++) {
+    x.beginPath();
+    x.moveTo(W * 0.5 + i * 55, fy);
+    x.lineTo(W * 0.5 + i * 170, Hh);
+    x.stroke();
+  }
+  const u = Math.max(2, Math.round(Hh / 46));
+  function sFighter(cx, gy, f, gi, hairC, band, skinC) {
+    const P = (a, b, w2, h2, col) => {
+      x.fillStyle = col;
+      x.fillRect(Math.round(f ? cx - (a + w2) : cx + a), Math.round(gy - b - h2), Math.max(2, Math.round(w2)), Math.max(2, Math.round(h2)));
+    };
+    x.fillStyle = 'rgba(0,0,0,0.35)';
+    x.fillRect(cx - 6 * u, gy - u, 12 * u, u);
+    P(-4 * u, 0, 3 * u, 4.5 * u, gi);
+    P(1.5 * u, 0, 3 * u, 3.5 * u, gi);
+    P(-4.2 * u, 0, 3.4 * u, 1.2 * u, '#15161c');
+    P(1.3 * u, 0, 3.4 * u, 1.2 * u, '#15161c');
+    P(-3 * u, 4.5 * u, 7 * u, 5 * u, gi);
+    P(-3 * u, 4.5 * u, 7 * u, 1.1 * u, band);
+    P(3.4 * u, 7 * u, 5 * u, 2 * u, gi);
+    P(7.6 * u, 6.8 * u, 2.2 * u, 2.2 * u, skinC);
+    P(-4.6 * u, 6 * u, 2 * u, 4.5 * u, gi);
+    P(-1.2 * u, 9.5 * u, 4.4 * u, 4.2 * u, skinC);
+    P(-1.4 * u, 12.2 * u, 4.8 * u, 2 * u, hairC);
+    P(-1.2 * u, 10.8 * u, 4.4 * u, 1.1 * u, band);
+    P(f ? -0.4 * u : 2 * u, 10.2 * u, 1.1 * u, 1.1 * u, '#15161c');
+  }
+  sFighter(W * 0.34, fy, false, '#ece5d2', '#15161c', '#d33a2f', '#e0aa72');
+  sFighter(W * 0.66, fy, true, '#c2352f', '#e8c060', '#a02520', '#e0aa72');
+  const bw2 = W * 0.36, by = Hh * 0.055;
+  x.fillStyle = '#10121c';
+  x.fillRect(W * 0.035 - 3, by - 3, bw2 + 6, Hh * 0.05 + 6);
+  x.fillRect(W * 0.965 - bw2 - 3, by - 3, bw2 + 6, Hh * 0.05 + 6);
+  x.fillStyle = '#ffd83d';
+  x.fillRect(W * 0.035, by, bw2, Hh * 0.05);
+  x.fillRect(W * 0.965 - bw2, by, bw2, Hh * 0.05);
+  x.fillStyle = '#e74c3c';
+  x.fillRect(W * 0.035 + bw2 * 0.78, by, bw2 * 0.22, Hh * 0.05);
+  x.fillRect(W * 0.965 - bw2, by, bw2 * 0.22, Hh * 0.05);
+  x.fillStyle = '#10121c';
+  x.fillRect(W * 0.462, by - Hh * 0.02, W * 0.076, Hh * 0.09);
+  x.fillStyle = '#ffd83d';
+  x.font = '900 ' + Math.round(Hh * 0.07) + 'px "Arial Black", sans-serif';
   x.textAlign = 'center';
-  x.fillStyle = '#e2e8f0';
-  x.font = '900 ' + Math.round(Hh * 0.2) + 'px "Arial Black", sans-serif';
-  x.fillText('ARCADE', W / 2, Hh * 0.42);
-  x.font = '700 ' + Math.round(Hh * 0.075) + 'px Inter, sans-serif';
-  x.fillStyle = '#fbbf24';
-  x.fillText(S.screenIn + '″ ' + fmtLabel(S.screenFmt) + ' — INSERT COIN', W / 2, Hh * 0.56);
+  x.fillText('99', W * 0.5, by + Hh * 0.052);
+  x.font = '700 ' + Math.round(Hh * 0.045) + 'px Inter, Arial, sans-serif';
+  x.fillStyle = '#ffffff';
+  x.fillText('RYU', W * 0.035 + bw2 * 0.5, by + Hh * 0.115);
+  x.fillText('KEN', W * 0.965 - bw2 * 0.5, by + Hh * 0.115);
+  x.fillStyle = '#ffd83d';
+  x.font = '900 ' + Math.round(Hh * 0.06) + 'px "Arial Black", sans-serif';
+  x.fillText('ROUND 1  \u2014  FIGHT !', W * 0.5, Hh * 0.93);
+  x.font = '700 ' + Math.round(Hh * 0.035) + 'px Inter, Arial, sans-serif';
+  x.fillStyle = '#9fe6ff';
+  x.fillText('1UP  048800        HI  1200000        2UP  032100', W * 0.5, Hh * 0.975);
   x.globalAlpha = 0.14;
   x.fillStyle = '#000';
-  for (let y = 0; y < Hh; y += 4) x.fillRect(0, y, W, 2);
+  for (let y2 = 0; y2 < Hh; y2 += 4) x.fillRect(0, y2, W, 2);
   x.globalAlpha = 1;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -1474,7 +1550,8 @@ function animate() {
   renderer.render(scene, camera);
 }
 animate();
-  /* ---------- plan de découpe (canvas) ---------- */
+
+/* ---------- plan de découpe (canvas) ---------- */
 function drawMarks(ctx, marks, s) {
   for (const k of marks) {
     if (!S.showHoles && (k.l === 'hole' || k.l === 'mark')) continue;
@@ -1864,7 +1941,8 @@ function bindDraw() {
 }
 bindDraw();
 dmSetTool('move');
-  /* ---------- modes & overlay 3D ---------- */
+
+/* ---------- modes & overlay 3D ---------- */
 function setMode(m) {
   mode = m;
   S_('mode3d').classList.toggle('on', m === '3d');
