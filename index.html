@@ -63,17 +63,23 @@
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #059669; color: #fff;
            padding: 9px 16px; border-radius: 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.4); z-index: 99; }
   .toast.err { background: #b91c1c; }
-  #pdfModal { position: fixed; inset: 0; background: rgba(2,6,23,.72); display: none; align-items: center; justify-content: center; z-index: 60; }
-  #pdfModal.on { display: flex; }
-  #pdfModal .mbox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: min(560px, 92vw); max-height: 88vh; overflow: auto; }
-  #pdfModal h3 { margin: 0 0 10px; font-size: 14px; color: var(--acc); text-transform: uppercase; letter-spacing: .06em; }
+  #pdfModal, #devisModal { position: fixed; inset: 0; background: rgba(2,6,23,.72); display: none; align-items: center; justify-content: center; z-index: 60; }
+  #pdfModal.on, #devisModal.on, #helpModal.on { display: flex; }
+  #pdfModal .mbox, #devisModal .mbox, #helpModal .mbox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: min(560px, 92vw); max-height: 88vh; overflow: auto; }
+  #pdfModal h3, #devisModal h3, #helpModal h3 { margin: 0 0 10px; font-size: 14px; color: var(--acc); text-transform: uppercase; letter-spacing: .06em; }
   #pdfPrev { width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 10px; display: none; }
   #pdfModal .mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
   #pdfModal .mgrid label { font-size: 11px; color: var(--muted); display: block; }
   #pdfModal .mgrid input, #pdfModal .mgrid select { width: 100%; margin-top: 3px; }
-  #pdfModal .mrow { display: flex; gap: 8px; margin-top: 12px; }
+  #pdfModal .mrow, #devisModal .mrow, #helpModal .mrow { display: flex; gap: 8px; margin-top: 12px; }
   #pdfModal .mrow button { flex: 1; }
   #pdfFound { font-size: 10.5px; }
+  .helpB { font-size: 12.5px; line-height: 1.55; color: var(--txt); }
+  .helpB b { color: var(--acc); }
+  .devisT { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .devisT td, .devisT th { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+  .devisT td:last-child, .devisT th:last-child { text-align: right; white-space: nowrap; }
+  .devisT tfoot td { font-weight: 800; color: var(--acc); font-size: 13.5px; }
   #drawModal { display:none; position:fixed; inset:0; background:rgba(2,6,16,0.85); z-index:60; align-items:center; justify-content:center; }
   #drawModal.on { display:flex; }
   .dmBox { background:#0f1522; border:1px solid #26324a; border-radius:14px; padding:14px 16px 12px; width:min(1060px,96vw); max-height:96vh; overflow:auto; }
@@ -102,6 +108,7 @@
       <button id="modePlan">📐 Plan de découpe</button>
     </div>
     <span class="spacer"></span>
+    <button class="ghost" id="btnHelp" title="Aide">❓ Aide</button>
     <button class="ghost" id="undoBtn" title="Ctrl+Z">↩ Annuler</button>
     <button class="ghost" id="redoBtn" title="Ctrl+Y">↪ Rétablir</button>
     <span class="hint">3D : clic gauche orbite · molette zoom · clic droit pan · Ctrl+Z annuler</span>
@@ -126,6 +133,9 @@
           <option value="jeutel">Jeutel (France)</option>
           <option value="vewlix">Vewlix (Japon)</option>
           <option value="lowboy">Lowboy</option>
+          <option value="astro">Sega Astro City</option>
+          <option value="egret">Taito Egret II</option>
+          <option value="quiz">Quiz Machine</option>
           <option value="bartop">Bartop / Comptoir</option>
           <option value="custom">Perso — profil dessiné</option>
         </select>
@@ -159,6 +169,10 @@
               <option value="noirMat">Noir mat</option>
               <option value="blanc">Blanc</option>
               <option value="boisBrut">Bois brut</option>
+              <option value="boisFonce">Bois foncé</option>
+              <option value="rouge">Rouge racing</option>
+              <option value="neon">Noir néon</option>
+              <option value="metal">Métal brossé</option>
               <option value="uni">Couleur unie</option>
             </select>
           </div>
@@ -201,6 +215,9 @@
               <option value="vewlix8">Vewlix 8</option>
               <option value="sanwa6">Sanwa 6</option>
               <option value="sega8">Sega 2×4</option>
+              <option value="sf2c">Street Fighter 2 (6 courbé)</option>
+              <option value="astro">Sega Astro 2×6</option>
+              <option value="hitbox">HitBox (tout boutons)</option>
               <option value="custom">Importé (pad JSON)</option>
             </select>
           </div>
@@ -214,6 +231,10 @@
           <div><label>Boutons P2</label><input type="color" id="inBtn2"></div>
         </div>
         <div class="chk"><input type="checkbox" id="chkLed"> Boutons LED lumineux (visible la nuit)</div>
+        <div class="chk"><input type="checkbox" id="chkRgb"> 🌈 Ruban LED RGB animé (marquee + panel + façade)</div>
+        <div class="chk"><input type="checkbox" id="chkSpk"> 🔊 Haut-parleurs grillagés (façade)</div>
+        <div class="chk"><input type="checkbox" id="chkDrawer"> ⌨️ Tiroir clavier sous le panel</div>
+        <div class="chk"><input type="checkbox" id="chkHook"> 🎧 Support casque (flanc droit)</div>
         <div class="chk"><input type="checkbox" id="chkCoin"> Monnayeur sur la face avant</div>
       </fieldset>
 
@@ -223,7 +244,7 @@
           <div class="art" data-face="marquee">
             <b>🔆 Marquee / fronton (rétroéclairé)</b>
             <div class="row">
-              <select class="aMode"><option value="none">Aucun</option><option value="text">Texte</option><option value="image">Image</option></select>
+              <select class="aMode"><option value="none">Aucun</option><option value="text">Texte</option><option value="auto">✨ Auto stylé</option><option value="image">Image</option></select>
               <button class="ghost aClear" style="flex:0 0 44px;margin:0;">✕ Vider</button>
             </div>
             <div class="row"><input class="aText" type="text" placeholder="Texte du marquee"></div>
@@ -233,7 +254,7 @@
           <div class="art" data-face="side">
             <b>🎨 Side arts (flancs G/D)</b>
             <div class="row">
-              <select class="aMode"><option value="none">Aucun</option><option value="text">Texte</option><option value="image">Image</option></select>
+              <select class="aMode"><option value="none">Aucun</option><option value="text">Texte</option><option value="auto">✨ Auto stylé</option><option value="image">Image</option></select>
               <button class="ghost aClear" style="flex:0 0 44px;margin:0;">✕ Vider</button>
             </div>
             <div class="row"><input class="aText" type="text" placeholder="Texte du side art"></div>
@@ -243,7 +264,7 @@
           <div class="art" data-face="bezel">
             <b>🖼 Bezel (contour d'écran)</b>
             <div class="row">
-              <select class="aMode"><option value="none">Aucun</option><option value="text">Texte</option><option value="image">Image</option></select>
+              <select class="aMode"><option value="none">Aucun</option><option value="text">Texte</option><option value="auto">✨ Auto stylé</option><option value="image">Image</option></select>
               <button class="ghost aClear" style="flex:0 0 44px;margin:0;">✕ Vider</button>
             </div>
             <div class="row"><input class="aText" type="text" placeholder="Texte du bezel"></div>
@@ -253,7 +274,7 @@
           <div class="art" data-face="panel">
             <b>🎮 Control panel (plateau)</b>
             <div class="row">
-              <select class="aMode"><option value="none">Aucun</option><option value="text">Texte</option><option value="image">Image</option></select>
+              <select class="aMode"><option value="none">Aucun</option><option value="text">Texte</option><option value="auto">✨ Auto stylé</option><option value="image">Image</option></select>
               <button class="ghost aClear" style="flex:0 0 44px;margin:0;">✕ Vider</button>
             </div>
             <div class="row"><input class="aText" type="text" placeholder="Texte du panel"></div>
@@ -298,6 +319,9 @@
         <button class="ghost full" id="btnSvg">⬇ SVG vectoriel — plans mm réels (1:1)</button>
         <button class="ghost full" id="btnDxf">⬇ DXF — découpe laser / CNC</button>
         <button class="ghost full" id="btnPrint">🖨 Imprimer / PDF (plan 1:1)</button>
+        <button class="ghost full" id="btnDevis">🧾 Devis + liste de courses</button>
+        <button class="ghost full" id="btnFiches">📋 Fiches de fabrication imprimables</button>
+        <button class="ghost full" id="btnShare">🔗 Copier le lien de partage</button>
         <button class="ghost full" id="btnPdf">📄 Importer un plan PDF coté (génération auto)</button>
         <input type="file" id="pdfFile" accept="application/pdf,.pdf" style="display:none">
         <div class="row" style="margin-top:6px;">
@@ -337,6 +361,39 @@
     <div class="mrow">
       <button id="pdfApply">✔ Appliquer et générer la borne</button>
       <button class="ghost" id="pdfCancel">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<div id="helpModal">
+  <div class="mbox">
+    <h3>❓ Guide de la borne</h3>
+    <div class="helpB">
+      <b>🎮 Vue 3D</b> — clic gauche : orbiter · molette : zoomer · clic droit : déplacer · Ctrl+Z : annuler.
+      <br><br><b>📐 Plan de découpe</b> — tous les panneaux à l'échelle 1:1 en mm, avec cotes et perçages. Zoom : boutons ou Ctrl+molette.
+      <br><br><b>🖩 Modèles</b> — choisis une silhouette (MAME, Jeutel, Vewlix, Lowboy, Bartop, Astro City, Egret, Quiz) puis affine chaque cote. « Perso — profil dessiné » utilise ce que tu dessines dans ✏️ Dessiner.
+      <br><br><b>✏️ Dessiner le profil</b> — Déplacer : glisse les points · Ligne : clique le long du contour pour en ajouter · Courbe : 3 clics (départ, bosse, fin) · double-clic sur un bord : ajouter un point · Alt+clic : supprimer · 🖼 Image gabarit : fonde de tracé jamais exporté · ↶ : annule le trait · ✔ Appliquer : le contour devient tes 2 flancs.
+      <br><br><b>🎨 Artworks</b> — par zone (marquee, flancs, bezel, panel) : Texte, ✨ Auto stylé (dégradé + rayures + texte incliné auto) ou Image. Couleur texte + fond réglables.
+      <br><br><b>🌞 Nuit / 🌜 LED</b> — le mode nuit allume marquee, écran et boutons. Le 🌈 ruban RGB défile en couleurs en continu.
+      <br><br><b>🧍 Démo</b> — affiche 1 ou 2 joueurs de 1,75 m devant la borne pour vérifier les proportions.
+      <br><br><b>🧾 Devis</b> — liste de courses complète avec prix estimés (MDF, contrôleur, boutons…).
+      <br><br><b>📋 Fiches</b> — une fiche imprimable par pièce avec ses dimensions et le tableau des perçages du panel.
+      <br><br><b>🔗 Partage</b> — copie un lien contenant ta borne : ton pote l'ouvre et voit exactement ta config.
+      <br><br><b>💾 Sauvegarde</b> — auto (le projet est gardé d'une visite à l'autre) + bouton 💾 pour un fichier JSON.
+    </div>
+    <div class="mrow">
+      <button class="ghost" id="helpClose">Compris !</button>
+    </div>
+  </div>
+</div>
+
+<div id="devisModal">
+  <div class="mbox">
+    <h3 id="devisTitle">Devis</h3>
+    <div id="devisBody"></div>
+    <div class="mrow">
+      <button id="devisPrint">🖨 Imprimer le devis</button>
+      <button class="ghost" id="devisCancel">Fermer</button>
     </div>
   </div>
 </div>
@@ -527,6 +584,21 @@ function layoutPlayer(kind) {
     o.push({ x: -78, d: 118, joy: 1 });
     for (const a of [15, 45, 75, 105, 135, 165])
       o.push({ x: 52 + 56 * Math.cos(rad(a)), d: 160 + 56 * Math.sin(rad(a)) });
+  } else if (kind === 'sf2c') {
+    o.push({ x: -100, d: 118, joy: 1 });
+    for (let k = 0; k < 6; k++) o.push({ x: 6 + k * 42, d: 168 + Math.round(30 * Math.sin(Math.PI * k / 5)) });
+  } else if (kind === 'astro') {
+    o.push({ x: -90, d: 112, joy: 1 });
+    for (let k = 0; k < 6; k++) {
+      o.push({ x: 8 + k * 44, d: 150 });
+      o.push({ x: 8 + k * 44, d: 196 });
+    }
+  } else if (kind === 'hitbox') {
+    for (let k = 0; k < 4; k++) o.push({ x: -118 + k * 44, d: 196 - k * 9 });
+    for (let k = 0; k < 8; k++) {
+      const a = 210 + k * 20;
+      o.push({ x: 40 + 66 * Math.cos(rad(a)), d: 190 + 66 * Math.sin(rad(a)) });
+    }
   } else {
     o.push({ x: -70, d: 115, joy: 1 });
     for (let k = 0; k < 4; k++) {
@@ -764,14 +836,20 @@ const MODELS = {
   lowboy: { H: 1250, Wi: 620, D: 700, T: '18', screenTilt: 18, panelTilt: 9, marqueeTilt: 10, panelRatio: 0.66,
     mat: 'boisBrut', cabColor: '#c9a469', tmolding: '#111827', screenIn: '24', screenFmt: '169' },
   bartop: { H: 650, Wi: 520, D: 480, T: '16', screenTilt: 12, panelTilt: 7, marqueeTilt: 14,
-    mat: 'noirMat', cabColor: '#111827', tmolding: '#38bdf8', screenIn: '19', screenFmt: '43' }
+    mat: 'noirMat', cabColor: '#111827', tmolding: '#38bdf8', screenIn: '19', screenFmt: '43' },
+  astro: { H: 1720, Wi: 600, D: 740, T: '18', screenTilt: 8, panelTilt: 7, marqueeTilt: -8,
+    mat: 'noirMat', cabColor: '#101418', tmolding: '#e11d48', screenIn: '27', screenFmt: '43' },
+  egret: { H: 1650, Wi: 580, D: 700, T: '18', screenTilt: 12, panelTilt: 6, marqueeTilt: 4,
+    mat: 'blanc', cabColor: '#e5e7eb', tmolding: '#22c55e', screenIn: '24', screenFmt: '43' },
+  quiz: { H: 1800, Wi: 620, D: 760, T: '18', screenTilt: 4, panelTilt: 4, marqueeTilt: 0, panelRatio: 0.5,
+    mat: 'rouge', cabColor: '#a11a20', tmolding: '#facc15', screenIn: '27', screenFmt: '43' }
 };
 const DEF = {
   H: 1700, Wi: 560, D: 650, T: '18', screenTilt: 10, panelTilt: 6, marqueeTilt: 12,
   mat: 'noirMat', cabColor: '#7c1d6f', tmolding: '#ff2d55',
   screenIn: '22', screenFmt: '43', players: '2', layout: 'vewlix8',
   joy1: '#e11d48', joy2: '#38bdf8', btn1: '#e11d48', btn2: '#38bdf8',
-  led: true, coinDoor: true, night: false, showDims: true, showHoles: true,
+  led: true, rgb: true, spk: false, drawer: false, hook: false, coinDoor: true, night: false, showDims: true, showHoles: true,
   panelCustom: null,
   model: 'mame', customProfile: null, wire: false, grid: true,
   art: {
@@ -796,6 +874,7 @@ function toast(msg, err) {
 let history = [], histPos = -1;
 function snapshot() {
   const s = JSON.stringify(S);
+  try { localStorage.setItem('acb-projet-v1', s); } catch (e) {}
   if (history[histPos] === s) return;
   history = history.slice(0, histPos + 1);
   history.push(s);
@@ -841,7 +920,8 @@ bindSel('selScreenIn', 'screenIn'); bindSel('selFmt', 'screenFmt');
 bindSel('selPlayers', 'players'); bindSel('selLayout', 'layout');
 bindCol('inJoy1', 'joy1'); bindCol('inJoy2', 'joy2');
 bindCol('inBtn1', 'btn1'); bindCol('inBtn2', 'btn2');
-bindChk('chkLed', 'led'); bindChk('chkCoin', 'coinDoor');
+bindChk('chkLed', 'led'); bindChk('chkRgb', 'rgb'); bindChk('chkSpk', 'spk'); bindChk('chkDrawer', 'drawer');
+bindChk('chkHook', 'hook'); bindChk('chkCoin', 'coinDoor');
 bindChk('chkNight', 'night'); bindChk('chkDims', 'showDims'); bindChk('chkHoles', 'showHoles');
 
 /* artworks */
@@ -928,7 +1008,8 @@ function syncUI() {
   S_('selPlayers').value = S.players; S_('selLayout').value = S.layout;
   S_('inJoy1').value = S.joy1; S_('inJoy2').value = S.joy2;
   S_('inBtn1').value = S.btn1; S_('inBtn2').value = S.btn2;
-  S_('chkLed').checked = S.led; S_('chkCoin').checked = S.coinDoor;
+  S_('chkLed').checked = S.led; S_('chkRgb').checked = S.rgb; S_('chkCoin').checked = S.coinDoor;
+  S_('chkSpk').checked = S.spk; S_('chkDrawer').checked = S.drawer; S_('chkHook').checked = S.hook;
   S_('chkNight').checked = S.night; S_('chkDims').checked = S.showDims; S_('chkHoles').checked = S.showHoles;
   document.querySelectorAll('#artBox .art').forEach(bl => {
     const a = S.art[bl.dataset.face];
@@ -1082,11 +1163,11 @@ function resetCamera() {
 S_('btnHome').onclick = resetCamera;
 
 /* textures procédurales */
-function woodTexture() {
+function woodTexture(dark) {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const x = c.getContext('2d');
-  x.fillStyle = '#c9a469';
+  x.fillStyle = dark ? '#4a3322' : '#c9a469';
   x.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 90; i++) {
     x.strokeStyle = 'rgba(110,76,36,' + (0.05 + Math.random() * 0.13) + ')';
@@ -1132,17 +1213,70 @@ function artTexture(art, wmm, hmm) {
     x.fillStyle = art.color || '#fff';
     x.fillText(art.text, 0, 0);
     x.restore();
+  } else if (art.mode === 'auto') {
+    const ac = art.color || '#e11d48';
+    x.fillStyle = art.bg || '#141821';
+    x.fillRect(0, 0, W, Hh);
+    x.save();
+    x.globalAlpha = 0.15;
+    x.fillStyle = ac;
+    for (let i = -2; i < 14; i++) {
+      x.beginPath();
+      x.moveTo(i * W / 9, 0);
+      x.lineTo(i * W / 9 + W / 20, 0);
+      x.lineTo(i * W / 9 - Hh * 0.45, Hh);
+      x.lineTo(i * W / 9 - W / 20 - Hh * 0.45, Hh);
+      x.closePath();
+      x.fill();
+    }
+    x.restore();
+    const lw = Math.max(6, Hh * 0.022);
+    x.strokeStyle = ac;
+    x.lineWidth = lw;
+    x.strokeRect(lw, lw, W - 2 * lw, Hh - 2 * lw);
+    x.save();
+    x.translate(W / 2, Hh / 2);
+    x.transform(1, 0, -0.18, 1, 0, 0);
+    let fs = Math.round(Hh * 0.46);
+    x.font = 'italic 900 ' + fs + 'px "Arial Black", Inter, sans-serif';
+    const mx = W * 0.86;
+    const tw2 = x.measureText(art.text || 'ARCADE').width;
+    if (tw2 > mx) fs = Math.max(16, Math.floor(fs * mx / tw2));
+    x.font = 'italic 900 ' + fs + 'px "Arial Black", Inter, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.lineWidth = Math.max(6, fs * 0.09);
+    x.strokeStyle = 'rgba(0,0,0,.6)';
+    x.strokeText(art.text || 'ARCADE', 0, 0);
+    const tg = x.createLinearGradient(0, -fs / 2, 0, fs / 2);
+    tg.addColorStop(0, '#ffffff');
+    tg.addColorStop(0.5, ac);
+    tg.addColorStop(1, '#ffffff');
+    x.fillStyle = tg;
+    x.fillText(art.text || 'ARCADE', 0, 0);
+    x.restore();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 }
+const SCR = { g: null, c: null, x: null, tex: null, last: 0 };
 function screenTexture(g) {
-  const W = 800, Hh = Math.max(80, Math.round(800 * g.cutH / Math.max(g.cutW, 1)));
-  const c = document.createElement('canvas');
-  c.width = W; c.height = Hh;
-  const x = c.getContext('2d');
+  SCR.g = g;
+  SCR.c = document.createElement('canvas');
+  SCR.c.width = 800;
+  SCR.c.height = Math.max(80, Math.round(800 * g.cutH / Math.max(g.cutW, 1)));
+  SCR.x = SCR.c.getContext('2d');
+  SCR.tex = new THREE.CanvasTexture(SCR.c);
+  SCR.tex.colorSpace = THREE.SRGBColorSpace;
+  SCR.tex.anisotropy = 4;
+  drawScreen(0);
+  return SCR.tex;
+}
+function drawScreen(t) {
+  const W = SCR.c.width, Hh = SCR.c.height, x = SCR.x, g = SCR.g;
+  if (!x || !g) return;
   const gr = x.createLinearGradient(0, 0, 0, Hh);
   gr.addColorStop(0, '#0a1440');
   gr.addColorStop(0.5, '#16337f');
@@ -1166,7 +1300,7 @@ function screenTexture(g) {
     x.stroke();
   }
   const u = Math.max(2, Math.round(Hh / 46));
-  function sFighter(cx, gy, f, gi, hairC, band, skinC) {
+  function sFighter(cx, gy, f, gi, hairC, band, skinC, fr) {
     const P = (a, b, w2, h2, col) => {
       x.fillStyle = col;
       x.fillRect(Math.round(f ? cx - (a + w2) : cx + a), Math.round(gy - b - h2), Math.max(2, Math.round(w2)), Math.max(2, Math.round(h2)));
@@ -1179,16 +1313,17 @@ function screenTexture(g) {
     P(1.3 * u, 0, 3.4 * u, 1.2 * u, '#15161c');
     P(-3 * u, 4.5 * u, 7 * u, 5 * u, gi);
     P(-3 * u, 4.5 * u, 7 * u, 1.1 * u, band);
-    P(3.4 * u, 7 * u, 5 * u, 2 * u, gi);
-    P(7.6 * u, 6.8 * u, 2.2 * u, 2.2 * u, skinC);
+    if (fr) { P(2.6 * u, 8.6 * u, 2.6 * u, 2 * u, gi); P(4.4 * u, 8.4 * u, 2.2 * u, 2.2 * u, skinC); }
+    else { P(3.4 * u, 7 * u, 5 * u, 2 * u, gi); P(7.6 * u, 6.8 * u, 2.2 * u, 2.2 * u, skinC); }
     P(-4.6 * u, 6 * u, 2 * u, 4.5 * u, gi);
     P(-1.2 * u, 9.5 * u, 4.4 * u, 4.2 * u, skinC);
     P(-1.4 * u, 12.2 * u, 4.8 * u, 2 * u, hairC);
     P(-1.2 * u, 10.8 * u, 4.4 * u, 1.1 * u, band);
     P(f ? -0.4 * u : 2 * u, 10.2 * u, 1.1 * u, 1.1 * u, '#15161c');
   }
-  sFighter(W * 0.34, fy, false, '#ece5d2', '#15161c', '#d33a2f', '#e0aa72');
-  sFighter(W * 0.66, fy, true, '#c2352f', '#e8c060', '#a02520', '#e0aa72');
+  const fr = Math.floor(t * 2) % 2;
+  sFighter(W * 0.34, fy, false, '#ece5d2', '#15161c', '#d33a2f', '#e0aa72', fr);
+  sFighter(W * 0.66, fy, true, '#c2352f', '#e8c060', '#a02520', '#e0aa72', fr ? 0 : 1);
   const bw2 = W * 0.36, by = Hh * 0.055;
   x.fillStyle = '#10121c';
   x.fillRect(W * 0.035 - 3, by - 3, bw2 + 6, Hh * 0.05 + 6);
@@ -1209,20 +1344,19 @@ function screenTexture(g) {
   x.fillStyle = '#ffffff';
   x.fillText('RYU', W * 0.035 + bw2 * 0.5, by + Hh * 0.115);
   x.fillText('KEN', W * 0.965 - bw2 * 0.5, by + Hh * 0.115);
+  x.font = '900 ' + Math.round(Hh * 0.058) + 'px "Arial Black", sans-serif';
   x.fillStyle = '#ffd83d';
-  x.font = '900 ' + Math.round(Hh * 0.06) + 'px "Arial Black", sans-serif';
-  x.fillText('ROUND 1  \u2014  FIGHT !', W * 0.5, Hh * 0.93);
-  x.font = '700 ' + Math.round(Hh * 0.035) + 'px Inter, Arial, sans-serif';
-  x.fillStyle = '#9fe6ff';
-  x.fillText('1UP  048800        HI  1200000        2UP  032100', W * 0.5, Hh * 0.975);
+  x.fillText('ROUND 1  \u2014  FIGHT !', W * 0.5, Hh * 0.87);
+  if (Math.floor(t * 1.4) % 2 === 0) {
+    x.font = '900 ' + Math.round(Hh * 0.05) + 'px Inter, Arial, sans-serif';
+    x.fillStyle = '#ff5b5b';
+    x.fillText('INSERT COIN', W * 0.5, Hh * 0.945);
+  }
   x.globalAlpha = 0.14;
   x.fillStyle = '#000';
   for (let y2 = 0; y2 < Hh; y2 += 4) x.fillRect(0, y2, W, 2);
   x.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
+  SCR.tex.needsUpdate = true;
 }
 function label3D(txt) {
   const c = document.createElement('canvas');
@@ -1258,8 +1392,11 @@ function board(w, h, d, mat) {
   return m;
 }
 function cabinetMaterial() {
-  if (S.mat === 'boisBrut') return new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.8 });
-  const c = S.mat === 'noirMat' ? '#15181d' : S.mat === 'blanc' ? '#e8eaed' : S.cabColor;
+  if (S.mat === 'boisBrut') return new THREE.MeshStandardMaterial({ map: woodTexture(false), roughness: 0.8 });
+  if (S.mat === 'boisFonce') return new THREE.MeshStandardMaterial({ map: woodTexture(true), roughness: 0.72 });
+  if (S.mat === 'metal') return new THREE.MeshStandardMaterial({ color: 0x8f979f, metalness: 0.75, roughness: 0.35 });
+  if (S.mat === 'neon') return new THREE.MeshStandardMaterial({ color: 0x0a0a14, roughness: 0.45, metalness: 0.2 });
+  const c = S.mat === 'noirMat' ? '#15181d' : S.mat === 'rouge' ? '#a11a20' : S.mat === 'blanc' ? '#e8eaed' : S.cabColor;
   return new THREE.MeshStandardMaterial({ color: c, roughness: S.mat === 'blanc' ? 0.5 : 0.85 });
 }
 function dim3(a, b, txt, off) {
@@ -1285,6 +1422,7 @@ function build3D() {
   cab = new THREE.Group();
   scene.add(cab);
   R3.led = [];
+  R3.rgbLeds = [];
   R3.mqLight = null;
   R3.scrLight = null;
   const cm = cabinetMaterial();
@@ -1448,9 +1586,10 @@ function build3D() {
   const frame = new THREE.Mesh(new THREE.ShapeGeometry(bzShape), bzMat);
   frame.position.z = 1.5;
   sg.add(frame);
+  const scrTex = screenTexture(g);
   const scrMat = new THREE.MeshStandardMaterial({
-    map: screenTexture(g), roughness: 0.35,
-    emissive: 0xffffff, emissiveMap: screenTexture(g), emissiveIntensity: 0.85
+    map: scrTex, roughness: 0.35,
+    emissive: 0xffffff, emissiveMap: scrTex, emissiveIntensity: 0.85
   });
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(g.cutW, cutLen), scrMat);
   scr.position.z = 0.5;
@@ -1515,6 +1654,52 @@ function build3D() {
   cab.add(dims);
   R3.dims = dims;
 
+  /* accessoires caisson */
+  if (S.spk) {
+    const spkMat = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.85 });
+    [-1, 1].forEach(sx => {
+      const spk = new THREE.Group();
+      spk.add(new THREE.Mesh(new THREE.TorusGeometry(72, 10, 10, 28),
+        new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.5, metalness: 0.4 })));
+      spk.add(new THREE.Mesh(new THREE.CircleGeometry(70, 28), spkMat));
+      spk.position.set(sx * (g.Wi / 2 - 110), g.cpFrontY - 130, g.T + 3);
+      cab.add(spk);
+    });
+  }
+  if (S.drawer) {
+    const dBox = board(Math.min(460, g.Wi - 120), 90, 320, dark);
+    dBox.position.set(0, g.cpFrontY - 80, -160);
+    const handle = board(120, 14, 14, new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.7, roughness: 0.3 }));
+    handle.position.set(0, g.cpFrontY - 80, 6);
+    cab.add(dBox, handle);
+  }
+  if (S.hook) {
+    const hk = new THREE.Mesh(new THREE.TorusGeometry(45, 9, 10, 20, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0x2a2f3a, metalness: 0.6, roughness: 0.35 }));
+    hk.position.set(g.Wi / 2 + g.T + 14, Math.min(1080, Math.round(g.H * 0.62)), -g.D / 2);
+    hk.rotation.y = Math.PI / 2;
+    hk.rotation.z = Math.PI;
+    cab.add(hk);
+  }
+
+  /* rubans LED RGB animés */
+  if (S.rgb) {
+    const rgbStrip = (w2, h2, d2) => {
+      const m = new THREE.MeshStandardMaterial({ color: 0x111318, emissive: 0xff0044, emissiveIntensity: S.night ? 1.2 : 0.35, roughness: 0.4 });
+      R3.rgbLeds.push(m);
+      return new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), m);
+    };
+    const st1 = rgbStrip(g.Wi - 90, 16, 10);
+    st1.position.set(0, g.cpFrontY - 34, 3);
+    cab.add(st1);
+    const st2 = rgbStrip(g.Wi - 100, 10, 10);
+    st2.position.set(0, g.cpLen / 2 - 12, 5);
+    pg.add(st2);
+    const st3 = rgbStrip(g.Wi - 80, 12, 10);
+    st3.position.set(0, -g.marqLen / 2 + 12, 4);
+    mg.add(st3);
+  }
+
   applyMood();
   applyWire();
 }
@@ -1530,6 +1715,7 @@ function applyMood() {
   if (R3.marqueeMat) R3.marqueeMat.emissiveIntensity = n ? 1.25 : 0.3;
   if (R3.screenMat) R3.screenMat.emissiveIntensity = n ? 1.1 : 0.85;
   R3.led.forEach(m => { m.emissiveIntensity = n && S.led ? 1.0 : (S.led ? 0.35 : 0.02); });
+  if (R3.rgbLeds) R3.rgbLeds.forEach(m => { m.emissiveIntensity = n && S.rgb ? 1.2 : (S.rgb ? 0.35 : 0); });
   if (R3.mqLight) R3.mqLight.visible = n;
   if (R3.scrLight) R3.scrLight.visible = n;
   S_('btnNight3d').textContent = n ? '☀️ Jour' : '🌙 Nuit';
@@ -1546,6 +1732,14 @@ function animate() {
         if (o.userData && o.userData.base !== undefined) o.rotation.x = o.userData.base + Math.sin(t * 7 + i * 2.1) * 0.13;
       });
     });
+  }
+  const tt = performance.now() / 1000;
+  if (S.rgb && R3.rgbLeds && R3.rgbLeds.length) {
+    R3.rgbLeds.forEach((m, i) => { m.emissive.setHSL((tt * 0.14 + i * 0.09) % 1, 0.95, 0.55); });
+  }
+  if (R3.screenMat && performance.now() - SCR.last > 220) {
+    SCR.last = performance.now();
+    drawScreen(tt);
   }
   renderer.render(scene, camera);
 }
@@ -2237,11 +2431,119 @@ S_('pdfApply').onclick = () => {
   toast('Plan PDF importé — borne régénérée');
 };
 
+/* ---------- devis & fiches de fabrication ---------- */
+function profilePerim(g) {
+  let L = 0;
+  for (let i = 0; i < g.profile.length - 1; i++)
+    L += Math.hypot(g.profile[i + 1][0] - g.profile[i][0], g.profile[i + 1][1] - g.profile[i][1]);
+  return L;
+}
+function money(v) { return v.toFixed(2).replace('.', ',') + ' \u20ac'; }
+S_('btnDevis').onclick = () => {
+  const parts = partsList(S, GEO);
+  const { holes } = panelHoles(S, GEO);
+  const nJoy = holes.filter(h => h.joy).length;
+  const nB = holes.filter(h => !h.joy).length;
+  const area = parts.reduce((a, p) => a + p.w * p.h * p.qty, 0) / 1e6;
+  const sheets = Math.max(1, Math.ceil(area / (2.8 * 2.07) * 1.18));
+  const tm = Math.ceil((profilePerim(GEO) * 2 + 2 * (GEO.ovW + GEO.D)) / 1000 + 2);
+  const scrPrice = { 19: 95, 22: 120, 24: 140, 27: 180, 32: 260 };
+  const rows = [
+    ['Plaques MDF ' + S.T + ' mm (2800 \u00d7 2070 mm)', sheets + ' plaque(s)', sheets * 42],
+    ['T-molding', Math.round(tm) + ' m', tm * 3.5],
+    ['Joysticks (type Sanwa JLF)', nJoy + ' pi\u00e8ce(s)', nJoy * 25],
+    ['Boutons 30 mm + microswitchs', nB + ' pi\u00e8ce(s)', nB * 5.2],
+    ['Encodeur USB ' + (+S.players === 2 ? '2 joueurs' : '1 joueur'), +S.players, +S.players * 28],
+    ['\u00c9cran ' + S.screenIn + '\u2033 (' + fmtLabel(S.screenFmt) + ')', 1, scrPrice[+S.screenIn] || 150],
+    ['Mini PC / Raspberry Pi + alimentation', 1, 95],
+    ['Visserie, équerres, colle néoprène', 1, 30]
+  ];
+  if (S.coinDoor) rows.push(['Monnayeur + porte-monnaie', 1, 45]);
+  if (S.spk) rows.push(['Haut-parleurs + ampli 2\u00d710 W', 1, 40]);
+  if (S.rgb) rows.push(['Bande LED RGB + contrôleur', 1, 25]);
+  if (S.drawer) rows.push(['Tiroir clavier + coulisses', 1, 30]);
+  const total = rows.reduce((a, r) => a + r[2], 0);
+  S_('devisTitle').textContent = '\U0001f9fe Devis estimatif \u2014 borne ' + Math.round(GEO.ovW) + ' \u00d7 ' + Math.round(GEO.H) + ' \u00d7 ' + Math.round(GEO.D) + ' mm';
+  S_('devisBody').innerHTML = '<table class="devisT"><thead><tr><th>Article</th><th>Qt\u00e9</th><th>Prix</th></tr></thead><tbody>'
+    + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + money(r[2]) + '</td></tr>').join('')
+    + '</tbody><tfoot><tr><td colspan="2">TOTAL estim\u00e9</td><td>' + money(total) + '</td></tr></tfoot></table>'
+    + '<div class="info">Aire MDF totale \u2248 ' + area.toFixed(2) + ' m\u00b2 \u2014 prix indicatifs, hors livraison \u2014 pr\u00e9vois ~15 % de chute, d\u2019o\u00f9 ' + sheets + ' plaque(s).</div>';
+  S_('devisModal').classList.add('on');
+};
+S_('devisPrint').onclick = () => {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Autorisez les pop-ups pour imprimer', true); return; }
+  w.document.write('<html><head><title>Devis borne arcade</title><style>body{font:13px Inter,Arial,sans-serif;margin:24px;color:#111}'
+    + 'h2{font-size:15px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #bbb;padding:5px 8px;text-align:left}'
+    + 'td:last-child,th:last-child{text-align:right}tfoot td{font-weight:800;font-size:15px}</style></head><body>'
+    + '<h2>' + S_('devisTitle').textContent + '</h2>' + S_('devisBody').innerHTML + '</body></html>');
+  w.document.close();
+};
+S_('devisCancel').onclick = () => S_('devisModal').classList.remove('on');
+S_('btnFiches').onclick = () => {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Autorisez les pop-ups pour imprimer', true); return; }
+  const parts = partsList(S, GEO);
+  const { holes } = panelHoles(S, GEO);
+  const cards = parts.map(p =>
+    '<div class="card"><h2>' + p.name + ' \u2014 \u00d7' + p.qty + '</h2>'
+    + '<p>D\u00e9coupe : <b>' + p.w + ' mm \u00d7 ' + p.h + ' mm</b> \u2014 \u00e9paisseur ' + S.T + ' mm</p></div>').join('');
+  const holeRows = holes.map(h =>
+    '<tr><td>' + (h.joy ? 'Joystick (plate \u00d8 88 mm)' : h.label ? h.label : 'Bouton \u00d8 ' + (h.dia || 30) + ' mm') + '</td>'
+    + '<td>' + Math.round(h.x) + '</td><td>' + Math.round(h.d) + '</td></tr>').join('');
+  w.document.write('<html><head><title>Fiches de fabrication \u2014 borne arcade</title><style>'
+    + 'body{font:13px Inter,Arial,sans-serif;margin:20px;color:#111}'
+    + '.card{border:1.5px solid #333;border-radius:8px;padding:10px 14px;margin:10px 0;page-break-inside:avoid}'
+    + '.card h2{margin:0 0 6px;font-size:15px}p{margin:4px 0}'
+    + 'table{border-collapse:collapse}th,td{border:1px solid #999;padding:3px 10px;font-size:12px;text-align:center}'
+    + '@page{margin:12mm}</style></head><body>'
+    + '<h1>\U0001f4cb Fiches de fabrication \u2014 borne arcade (' + Math.round(GEO.ovW) + ' \u00d7 ' + Math.round(GEO.H) + ' \u00d7 ' + Math.round(GEO.D) + ' mm)</h1>'
+    + cards
+    + '<div class="card"><h2>Panel \u2014 per\u00e7ages</h2>'
+    + '<p>Origine : x = centre du panel de chaque joueur \u00b7 d = distance depuis le bord avant du panel.</p>'
+    + '<table><tr><th>\u00c9l\u00e9ment</th><th>x (mm)</th><th>d (mm)</th></tr>' + holeRows + '</table></div>'
+    + '</body></html>');
+  w.document.close();
+  toast('Fiches de fabrication g\u00e9n\u00e9r\u00e9es');
+};
+
+/* ---------- partage, aide, restauration ---------- */
+S_('btnShare').onclick = () => {
+  const u = location.href.split('#')[0] + '#p=' + btoa(encodeURIComponent(JSON.stringify(S)));
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(u).then(() => toast('Lien copié — envoie-le à un pote !')).catch(() => { prompt('Copie ce lien :', u); });
+  } else prompt('Copie ce lien :', u);
+};
+S_('btnHelp').onclick = () => S_('helpModal').classList.add('on');
+S_('helpClose').onclick = () => S_('helpModal').classList.remove('on');
+
 /* ---------- init ---------- */
 syncUI();
 snapshot();
 refresh();
 setMode('3d');
+try {
+  const hm = location.hash.match(/p=([A-Za-z0-9+/=]+)/);
+  const ls = localStorage.getItem('acb-projet-v1');
+  const raw = hm ? decodeURIComponent(atob(hm[1])) : (ls || '');
+  if (raw && !hm) {
+    const st = JSON.parse(raw);
+    if (st && st.H && JSON.stringify(st) !== JSON.stringify(S)) {
+      S = Object.assign(JSON.parse(JSON.stringify(DEF)), st);
+      S.art = Object.assign(JSON.parse(JSON.stringify(DEF.art)), st.art || {});
+      syncUI(); refresh(); snapshot();
+      setTimeout(() => toast('Projet restauré (sauvegarde auto)'), 600);
+    }
+  } else if (raw && hm) {
+    const st = JSON.parse(raw);
+    if (st && st.H) {
+      S = Object.assign(JSON.parse(JSON.stringify(DEF)), st);
+      S.art = Object.assign(JSON.parse(JSON.stringify(DEF.art)), st.art || {});
+      syncUI(); refresh(); snapshot();
+      setTimeout(() => toast('Projet chargé depuis le lien partagé'), 600);
+    }
+  }
+} catch (e) {}
 </script>
 <script>
 (function () {
