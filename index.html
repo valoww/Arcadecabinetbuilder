@@ -63,7 +63,7 @@
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #059669; color: #fff;
            padding: 9px 16px; border-radius: 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.4); z-index: 99; }
   .toast.err { background: #b91c1c; }
-  #pdfModal, #devisModal { position: fixed; inset: 0; background: rgba(2,6,23,.72); display: none; align-items: center; justify-content: center; z-index: 60; }
+  #pdfModal, #devisModal, #helpModal { position: fixed; inset: 0; background: rgba(2,6,23,.72); display: none; align-items: center; justify-content: center; z-index: 60; }
   #pdfModal.on, #devisModal.on, #helpModal.on { display: flex; }
   #pdfModal .mbox, #devisModal .mbox, #helpModal .mbox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: min(560px, 92vw); max-height: 88vh; overflow: auto; }
   #pdfModal h3, #devisModal h3, #helpModal h3 { margin: 0 0 10px; font-size: 14px; color: var(--acc); text-transform: uppercase; letter-spacing: .06em; }
@@ -2516,6 +2516,8 @@ S_('btnShare').onclick = () => {
 };
 S_('btnHelp').onclick = () => S_('helpModal').classList.add('on');
 S_('helpClose').onclick = () => S_('helpModal').classList.remove('on');
+S_('helpModal').addEventListener('click', e => { if (e.target === S_('helpModal')) S_('helpModal').classList.remove('on'); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') S_('helpModal').classList.remove('on'); });
 
 /* ---------- init ---------- */
 syncUI();
