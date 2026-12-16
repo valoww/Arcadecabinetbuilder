@@ -10,15 +10,24 @@ En ligne : https://valoww.github.io/Arcadecabinetbuilder/ *(après activation de
 
 ## ✨ Fonctionnalités
 
-- **6 modèles de bornes** : MAME Classique, Jeutel (France), Vewlix (Japon), Lowboy, Bartop, profil personnalisé
+- **9 modèles de bornes** : MAME, Jeutel, Vewlix, Lowboy, Bartop, Sega Astro City, Taito Egret II, Quiz Machine, profil personnalisé
 - **Éditeur de profil** façon CAO : outils Déplacer / Ligne / Courbe, image gabarit, Ctrl+Z — le contour dessiné devient les 2 flancs et pilote toute la borne
 - **Vue 3D interactive** (Three.js + OrbitControls) : textures bois, T-molding, artworks, mode nuit, fil de fer, cotes
 - **🧍 Mode démo** : joueurs 3D (1,75 m) devant la borne, animés, en nombre égal aux joysticks
-- **Écran animé** style borne d'arcade rétro
+- **📺 Écran attract animé** : scène façon jeu de combat (sprites 2 images, INSERT COIN clignotant)
+- **🌈 Ruban LED RGB animé** : couleurs défilantes sur marquee, panel et façade + mode nuit
+- **🎨 Artworks auto stylés** : dégradés, rayures, texte incliné — générés d'après tes couleurs
+- **5 finitions** : noir mat, blanc, bois brut, bois foncé, rouge racing, noir néon, métal brossé, couleur unie
+- **Panel** : Vewlix 8, Sanwa 6, Sega 2×4, **SF2 courbé, Sega Astro 2×6, HitBox**, ou import JSON
+- **🔊 Accessoires** : haut-parleurs grillagés, tiroir clavier, support casque
 - **📐 Plan de découpe 1:1** avec zoom, cotes, repères de perçage, récapitulatif des pièces
 - **Exports** : PNG haute définition, SVG vectoriel (mm réels), DXF (découpe laser / CNC), impression
 - **Sauvegarde / ouverture** de projet JSON + import de projet **Arcade Pad Builder**
 - **Import PDF** : lecture automatique des cotes d'un plan coté (H, P, épaisseur MDF, diagonale écran)
+- **🧾 Devis + liste de courses** : prix estimés de tout le matériel
+- **📋 Fiches de fabrication imprimables** : une fiche par pièce + tableau de perçages
+- **💾 Sauvegarde automatique** (localStorage) et **🔗 partage par lien**
+- **❓ Aide intégrée** en bon français
 
 ## ⚙️ Paramètres réglables
 
