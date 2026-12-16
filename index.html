@@ -726,12 +726,14 @@ function buildPlanMarks(S, g) {
         dimH(m, ox + p.w / 2 - cw / 2, ox + p.w / 2 + cw / 2, oy + p.h / 2 - 14, 'découpe écran ' + Math.round(g.cutW) + ' × ' + Math.round(g.cutH) + ' mm');
         m.push({ t: 'text', l: 'txt', x: ox + 4, y: oy - 8, s: 'écran ' + S.screenIn + '″ ' + fmtLabel(S.screenFmt) + ' · inclinaison ' + S.screenTilt + '°', size: 10 });
       }
-      if (p.id === 'avant' && S.coinDoor && g.frontTopY > 430) {
-        const cw2 = 165;
+      if (p.id === 'avant' && S.coinDoor && g.frontTopY > 200) {
+        const dw2 = Math.min(165, (p.w - 80) / 2);
+        const dh2 = clamp(g.frontTopY - 90, 55, 150);
+        const yTop = p.h - 25, yBot = yTop - dh2;
         m.push({ t: 'poly', l: 'hole', pts: [
-          [ox + p.w / 2 - cw2, oy + p.h - 380], [ox + p.w / 2 + cw2, oy + p.h - 380],
-          [ox + p.w / 2 + cw2, oy + p.h - 100], [ox + p.w / 2 - cw2, oy + p.h - 100]], close: true });
-        m.push({ t: 'text', l: 'hole', x: ox + p.w / 2, y: oy + p.h - 236, s: 'MONNAYEUR 330 × 280', size: 11, anchor: 'middle' });
+          [ox + p.w / 2 - dw2, yTop], [ox + p.w / 2 + dw2, yTop],
+          [ox + p.w / 2 + dw2, yBot], [ox + p.w / 2 - dw2, yBot]], close: true });
+        m.push({ t: 'text', l: 'hole', x: ox + p.w / 2, y: (yTop + yBot) / 2, s: 'MONNAYEUR ' + Math.round(dw2 * 2) + ' × ' + Math.round(dh2), size: 11, anchor: 'middle' });
       }
       if (p.id === 'porte') {
         for (const [sx, sy] of [[30, 30], [p.w - 30, 30], [30, p.h - 30], [p.w - 30, p.h - 30], [p.w / 2, 30], [p.w / 2, p.h - 30]])
@@ -818,10 +820,10 @@ const PRESETS = {
     players: '2', layout: 'vewlix8', coinDoor: true },
   vewlix: { H: 1600, Wi: 600, D: 700, T: '18', screenTilt: 8, panelTilt: 5, marqueeTilt: 10,
     mat: 'noirMat', cabColor: '#0ea5e9', tmolding: '#f8fafc', screenIn: '27', screenFmt: '169',
-    players: '2', layout: 'vewlix8', coinDoor: false },
+    players: '2', layout: 'vewlix8' },
   bartop: { H: 650, Wi: 520, D: 480, T: '16', screenTilt: 12, panelTilt: 7, marqueeTilt: 14,
     mat: 'noirMat', cabColor: '#111827', tmolding: '#38bdf8', screenIn: '19', screenFmt: '43',
-    players: '2', layout: 'sega8', coinDoor: false },
+    players: '2', layout: 'sega8' },
   slim: { H: 1750, Wi: 520, D: 460, T: '19', screenTilt: 10, panelTilt: 6, marqueeTilt: 12,
     mat: 'boisBrut', cabColor: '#c9a469', tmolding: '#111827', screenIn: '24', screenFmt: '169',
     players: '1', layout: 'sanwa6', coinDoor: true }
@@ -1465,12 +1467,14 @@ function build3D() {
     -(g.D - g.T) + g.shelfD / 2);
   cab.add(bottom, top, slope, back, front, shelf);
 
-  /* monnayeur */
-  if (S.coinDoor && g.frontTopY > 430) {
-    const door = board(330, 300, 10, new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.6, roughness: 0.4 }));
-    door.position.set(0, 230, 5.2);
-    const slot = board(90, 8, 12, new THREE.MeshStandardMaterial({ color: 0x05070d, metalness: 0.8, roughness: 0.3 }));
-    slot.position.set(0, 410, 11);
+  /* monnayeur (adapte a la hauteur de la face avant) */
+  if (S.coinDoor && g.frontTopY > 200) {
+    const dw = Math.min(330, g.Wi - 160);
+    const dh = clamp(g.frontTopY - 90, 110, 300);
+    const door = board(dw, dh, 10, new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.6, roughness: 0.4 }));
+    door.position.set(0, dh / 2 + 20, 5.2);
+    const slot = board(dw * 0.27, 8, 12, new THREE.MeshStandardMaterial({ color: 0x05070d, metalness: 0.8, roughness: 0.3 }));
+    slot.position.set(0, dh + 32, 11);
     cab.add(door, slot);
   }
 
@@ -1676,9 +1680,8 @@ function build3D() {
   if (S.hook) {
     const hk = new THREE.Mesh(new THREE.TorusGeometry(45, 9, 10, 20, Math.PI),
       new THREE.MeshStandardMaterial({ color: 0x2a2f3a, metalness: 0.6, roughness: 0.35 }));
-    hk.position.set(g.Wi / 2 + g.T + 14, Math.min(1080, Math.round(g.H * 0.62)), -g.D / 2);
-    hk.rotation.y = Math.PI / 2;
-    hk.rotation.z = Math.PI;
+    hk.rotation.z = -Math.PI / 2;
+    hk.position.set(g.Wi / 2 + g.T - 2, clamp(Math.round(g.H * 0.68), 300, 1150), -g.D * 0.35);
     cab.add(hk);
   }
 
